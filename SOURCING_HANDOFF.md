@@ -11,6 +11,8 @@ and JLCPCB; find at least three normally stocked alternatives to explicit criter
 or an existing MPN. Keep the system understandable and usable by Claude, Codex,
 local models or a person without relying on one AI provider.
 
+For requests to create a missing CAD library part, use the offline [library generation workflow](docs/15-generate-part.md). It requires manufacturer pin and land-pattern evidence.
+
 ## Read first
 
 `AGENTS.md` → `README.md` → `SOURCING.md`. The separate schematic-review source

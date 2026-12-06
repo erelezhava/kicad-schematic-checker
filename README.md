@@ -4,6 +4,8 @@ Checks a saved KiCad design for incomplete or contradictory part data and for vi
 
 **New here? Start at [USER_GUIDE.md](USER_GUIDE.md): pick your task, then follow its short guide in [docs/](docs/).**
 
+For development priorities, milestones, and acceptance criteria, see the [project plan](docs/project-plan.md).
+
 - Needs **Python 3.10+** and **KiCad 10** (`kicad-cli`). No Python packages.
 - Optional: **`pdftotext`** (`sudo apt install poppler-utils`) for datasheet text search, and your own **DigiKey API keys** for catalog checks.
 - Never edits your design during a check. The one command that can (`fill-manufacturer`) is opt-in and previews first.
@@ -61,6 +63,7 @@ python3 -m kicad_checker inventory-check ~/projects/board/board.kicad_pro --stoc
 
 | Command | Network | Purpose |
 | --- | --- | --- |
+| `generate-part SPEC.json --output DIR` | no | Generate a draft symbol and rectangular SMD land pattern from documented dimensions. See [guide](docs/15-generate-part.md). |
 | `run PROJECT [--checks …] [--offline] [-y]` | optional | All checks (schematic, DigiKey, JLCPCB rules + DRC, refplane, MCU pins vs CubeMX, datasheets) into `<project>_report_R<n>/` next to the `.kicad_pro`, with `summary.md` and full `run.log`. See [docs/13](docs/13-run-all.md) |
 | `extract PROJECT --output DIR` | no | Netlist, pins, fields and ERC via `kicad-cli`; identification and description audits |
 | `import-netlist NETLIST.xml --output DIR` | no | Same audits from an exported netlist (no ERC, no freshness check) |

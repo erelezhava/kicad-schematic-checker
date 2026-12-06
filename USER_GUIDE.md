@@ -12,6 +12,7 @@ a substitution, or turns missing data into a pass.
 | I want to… | Guide | Network |
 | --- | --- | --- |
 | **Run every check at once, results in my project folder** (`<project>_report_R0`, full log) | [13. Run all](docs/13-run-all.md) | optional |
+| Generate a missing library symbol and footprint from a manufacturer drawing | [15. Generate a part](docs/15-generate-part.md) | no |
 | Install it, add my keys, try the demo | [0. Setup](docs/00-setup.md) | — |
 | Find missing or contradictory Manufacturer / MPN / Description | [1. Schematic check](docs/01-schematic-check.md) | no |
 | Check each MPN exists, is Active, matches value and package; fill empty Manufacturer fields (`fill-manufacturer`) | [2. DigiKey check](docs/02-digikey-check.md) | yes |

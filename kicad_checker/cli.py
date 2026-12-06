@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import __version__, datasheets, digikey
-from . import cubemx, fill
+from . import cubemx, fill, library_part
 from . import run as run_all
 from .sourcing import cli as sourcing_cli
 from .sourcing import bom as sourcing_bom
@@ -122,6 +122,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=f"KiCad schematic checker v{__version__} — portable evidence-based review")
     parser.add_argument("--version", action="version", version=f"kicad-schematic-checker {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+    command = sub.add_parser("generate-part", help="Generate a draft library symbol and rectangular SMD footprint")
+    command.add_argument("spec")
+    command.add_argument("--output", required=True)
     sourcing_cli.add_commands(sub)
     sourcing_bom.add_command(sub)
     sourcing_inventory.add_command(sub)
@@ -163,6 +166,9 @@ def main(argv=None):
     command.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "generate-part":
+            library_part.generate(args.spec, args.output)
+            return 0
         if args.command == "run":
             return run_all.run(args)
         if args.command == "fill-manufacturer":
