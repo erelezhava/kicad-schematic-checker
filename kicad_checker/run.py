@@ -230,8 +230,12 @@ def step_digikey(ctx) -> tuple[int, list[str]]:
     print(f"$ python3 -m kicad_checker digikey-check {circuit} --output {out}")
     code = cli.main(["digikey-check", str(circuit), "--output", str(out)])
     if (out / "digikey.json").is_file():
-        notes.insert(0, "DigiKey: " + _fmt(read_json(out / "digikey.json")["coverage"]))
+        coverage = read_json(out / "digikey.json")["coverage"]
+        notes.insert(0, "DigiKey: " + _fmt(coverage))
         notes += _fill_hint(ctx, out / "digikey.json")
+        if coverage.get("not_checked") and code == 0:  # nothing open must not read as "ok" when parts were skipped
+            code = 2
+            notes.append(f"{coverage['not_checked']} parts not checked against DigiKey (no MPN or not in the cache)")
     return code, notes
 
 
@@ -447,13 +451,17 @@ def step_datasheets(ctx) -> tuple[int, list[str]]:
     notes = ["datasheets: " + _fmt(report["coverage"]),
              "docs searched: " + (", ".join(Path(f).name + "/" for f in folders) or "none (cache and DigiKey only)")]
     missing = [r["mpn"] for r in report["results"] if r["status"] != "found"]
+    unchecked = report.get("unchecked", [])
+    if unchecked:
+        notes.append(f"not checked, no single MPN: {len(unchecked)} parts ("
+                     + ", ".join(unchecked[:8]) + (" ..." if len(unchecked) > 8 else "") + ")")
     if missing:
         notes.append("missing: " + ", ".join(missing[:8]) + (" ..." if len(missing) > 8 else ""))
     weak = [r["mpn"] for r in report["results"] if r.get("verify")]
     if weak:
         notes.append(f"{len(weak)} matched by document text or family name only, confirm it is the right PDF: "
                      + ", ".join(weak[:8]) + (" ..." if len(weak) > 8 else ""))
-    return (0 if not missing else 2), notes
+    return (0 if not missing and not unchecked else 2), notes
 
 
 RUNNERS = {"schematic": step_schematic, "digikey": step_digikey, "jlcpcb": step_jlcpcb, "refplane": step_refplane,
@@ -542,6 +550,14 @@ def run(args) -> int:
         runlog.close()
 
 
+LOOK_FIRST = {"schematic": "`01_schematic/identification.md` (grouped by MPN), then `owner-actions.md`",
+              "digikey": "`02_digikey/digikey.md`",
+              "jlcpcb": "`03_jlcpcb/drc.md` and `preflight.txt`",
+              "refplane": "`04_refplane/report.md` (+ `.svg` per layer)",
+              "mcu_pins": "`05_mcu_pins/mcu-pins.md`",
+              "datasheets": "`06_datasheets/datasheets.md`"}
+
+
 def summary_markdown(record: dict) -> str:
     pro = Path(record["project"])
     env = record["environment"]
@@ -560,10 +576,11 @@ def summary_markdown(record: dict) -> str:
         lines.append(f"| {s['step']} | {result} | {folder} | {notes} |")
     if record.get("changed_during_run"):
         lines += ["", "**Design files changed during the run; results may be inconsistent. Save and run again.**"]
-    lines += ["", "Full log: [run.log](run.log). Machine-readable: [run.json](run.json).", "",
-              "Where to look first: `01_schematic/owner-actions.md`, `02_digikey/digikey.md`, `03_jlcpcb/drc.md` "
-              "and `preflight.txt`, `04_refplane/report.md` (+ `.svg` per layer), `05_mcu_pins/mcu-pins.md`, "
-              "`06_datasheets/datasheets.md`."]
+    lines += ["", "Full log: [run.log](run.log). Machine-readable: [run.json](run.json)."]
+    look = [LOOK_FIRST[s["step"]] for s in record["steps"]
+            if s["step"] in LOOK_FIRST and (Path(record["report"]) / s["folder"]).is_dir()]
+    if look:
+        lines += ["", "Where to look first: " + ", ".join(look) + "."]
     return "\n".join(lines) + "\n"
 
 

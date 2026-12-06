@@ -195,6 +195,12 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(set(datasheets.wanted_parts(circuit, include_passives=True)),
                          {"LP591233MDRVREP", "AF0402FR-0710KL", "GCM21BR71E225KA73L"})
 
+    def test_parts_without_mpn_are_listed_as_unchecked(self):
+        circuit = {"components": {"U2": part("U2", "LP591233MDRVREP"), "U5": part("U5", ""),
+                                  "R1": part("R1", ""), "U6": part("U6", "", dnp=True)}}
+        self.assertEqual(datasheets.unchecked_parts(circuit), ["U5"])  # passives and DNP stay out
+        self.assertEqual(datasheets.unchecked_parts(circuit, include_passives=True), ["R1", "U5"])
+
 
 class CliTests(Base):
     def test_cli_offline_with_docs_folder(self):

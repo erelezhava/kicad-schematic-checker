@@ -254,6 +254,17 @@ def wanted_parts(circuit, include_passives=False):
     return parts
 
 
+def unchecked_parts(circuit, include_passives=False):
+    """Refs that wanted_parts() would look at but cannot: no MPN, or several different MPNs."""
+    refs = []
+    for ref, component in sorted(circuit["components"].items()):
+        if component_exemption(ref, component) or (component_class(ref) and not include_passives):
+            continue
+        if len(set(identity_candidates(component, "part_number").values())) != 1:
+            refs.append(ref)
+    return refs
+
+
 def find_datasheets(circuit, cache_dir=DEFAULT_CACHE, digikey_cache=digikey.DEFAULT_CACHE, doc_folders=None,
                     include_passives=False, offline=False, opener=urllib.request.urlopen, log=print):
     cache_dir = Path(cache_dir)
@@ -302,6 +313,7 @@ def find_datasheets(circuit, cache_dir=DEFAULT_CACHE, digikey_cache=digikey.DEFA
         "pdftotext": pdftotext_available(),
         "coverage": {s: sum(r["status"] == s for r in results) for s in ("found", "needs_review", "missing")},
         "found_to_verify": sum(1 for r in results if r.get("verify")),
+        "unchecked": unchecked_parts(circuit, include_passives),
         "results": results,
     }
 
@@ -317,6 +329,9 @@ def datasheets_markdown(report):
         lines.extend(["`pdftotext` is not installed, so PDFs were matched by file name only "
                       "(install poppler-utils for text matching).", ""])
     lines.extend(f"- {status}: {count}" for status, count in report["coverage"].items())
+    if report.get("unchecked"):
+        lines.extend(["", f"Not checked, no single MPN ({len(report['unchecked'])}): " + ", ".join(report["unchecked"])
+                      + ". Fill the MPN field (see identification) and run again."])
     if report.get("found_to_verify"):
         lines.extend(["", f"{report['found_to_verify']} of the found PDFs matched only by document text or family name "
                       "(`found (verify)` below): open them and confirm they are the datasheet of that part."])

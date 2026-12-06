@@ -181,3 +181,49 @@ class ExtractStillGuardsProject(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NothingCheckedIsNotOk(unittest.TestCase):
+    """A step that skipped parts must not read as ok (exit 0)."""
+
+    def ctx(self, tmp, components):
+        root = Path(tmp) / "report"
+        (root / run.FOLDERS["schematic"]).mkdir(parents=True)
+        circuit = {"source": str(Path(tmp) / "board.kicad_sch"), "components": components}
+        cli_json = root / run.FOLDERS["schematic"] / "circuit.json"
+        cli_json.write_text(__import__("json").dumps(circuit))
+        return {"root": root, "pro": Path(tmp) / "board.kicad_pro", "offline": True}
+
+    def test_datasheets_with_no_mpn_is_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = self.ctx(tmp, {"U1": {"ref": "U1", "fields": {}, "value": "MCU"}})
+            with mock.patch("sys.stdout", io.StringIO()):
+                code, notes = run.step_datasheets(ctx)
+            self.assertEqual(code, 2)
+            self.assertTrue(any("no single MPN: 1 parts (U1)" in n for n in notes), notes)
+
+    def test_digikey_not_checked_parts_make_the_step_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = self.ctx(tmp, {})
+            out = ctx["root"] / run.FOLDERS["digikey"]
+
+            def fake_main(argv):
+                out.mkdir(parents=True, exist_ok=True)
+                (out / "digikey.json").write_text('{"coverage": {"pass": 0, "not_checked": 5}, "results": []}')
+                return 0
+            with mock.patch.object(cli, "main", fake_main), mock.patch.object(run, "_fill_hint", lambda *a: []), \
+                    mock.patch("sys.stdout", io.StringIO()):
+                code, notes = run.step_digikey(ctx)
+            self.assertEqual(code, 2)
+            self.assertTrue(any("5 parts not checked" in n for n in notes), notes)
+
+    def test_summary_points_only_at_checks_that_ran(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / run.FOLDERS["schematic"]).mkdir()
+            record = {"project": str(Path(tmp) / "b.kicad_pro"), "report": tmp, "started": "s", "finished": "f",
+                      "exit": 2, "environment": {"python": "3"},
+                      "steps": [{"step": "schematic", "folder": run.FOLDERS["schematic"], "exit": 2,
+                                 "status": "open items", "notes": []}]}
+            text = run.summary_markdown(record)
+            self.assertIn("01_schematic/identification.md", text)
+            self.assertNotIn("03_jlcpcb", text)
