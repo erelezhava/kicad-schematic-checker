@@ -29,13 +29,25 @@ This skips ERC and the "is the project saved and unchanged" check.
 **Identification** — every populated, purchasable part needs a Manufacturer and an exact MPN.
 
 - Accepted field names: `Manufacturer`, `Manufacturer_Name`, `Mfr`, `MFG` and `MPN`,
-  `Manufacturer_Part_Number`, `Mfr. Part #`, `PRT.NUM` (case, spaces and punctuation ignored).
+  `Manufacturer_Part_Number`, `Mfr. Part #`, `Mfr. Part No.`, `PRT.NUM`, `Part.Num`, `Part Number`,
+  `Prt.Number` (case, spaces and punctuation ignored).
+- A field that looks like one but is not read (SnapEDA's `MF`/`MP`, for example) is named in the
+  reason when the part is missing that role: rename it to `Manufacturer` / `MPN`. Supplier fields
+  (`Digikey part`, `JLC_Part`, `SNAPEDA_PN` …) are never read as the MPN.
 - Empty values and placeholders (`TBD`, `?`, `N/A`) don't count. Two aliases with different
   values are a conflict.
 - An LCSC/JLCPCB C-code alone is **not** an MPN.
 - For non-R/C/L parts the Value is compared with the MPN. `LP5912` for `LP591233MDRVREP`
   passes (family prefix). `…-SP` vs `…-TU`, an unrelated number, or an MPN shorter than the
   Value is `needs_review`.
+
+**Net connectivity** (`nets.md`) — two checks ERC only warns about:
+
+- **Split nets, `fail`:** a local label and a global label with the same name are two different
+  nets in KiCad, so the pins on each side are not connected (ERC: `same_local_global_label`).
+  Fix: use one label type for both, or connect through a hierarchical sheet pin.
+- **Named nets with one pin, `needs_review`:** a label that reaches a single pin. Fine for a labelled,
+  unused connector or module pin; otherwise the other end is missing. Grouped by part.
 
 **Description** — every part needs one. For R/C/L (`R1`, `C2`, `L3`…) it must state the value
 and, when the footprint has a size code, the package. Both are compared with the Value, the
@@ -55,7 +67,8 @@ if you buy them, they need an MPN.
 
 | File | Read it for |
 | --- | --- |
-| `owner-actions.md` | **Start here.** Per component: what to fill or correct |
+| `nets.md` | **Check first if it lists split nets:** open connections, then named single-pin nets |
+| `owner-actions.md` | Per component: what to fill or correct |
 | `identification.md` | Manufacturer/MPN audit, with a grouped "What to fix" summary |
 | `description.md` | Description audit and cross-checks |
 | `circuit.json` | Input for every other command |

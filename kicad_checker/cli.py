@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import __version__, datasheets, digikey
-from . import cubemx, fill, library_part
+from . import cubemx, fill, library_part, nets
 from . import run as run_all
 from .sourcing import cli as sourcing_cli
 from .sourcing import bom as sourcing_bom
@@ -51,6 +51,7 @@ def write_identification(circuit, out):
     (out / "description.md").write_text(description_markdown(described), encoding="utf-8")
     print("Component identification: " + ", ".join(f"{s}={n}" for s, n in report["coverage"].items()))
     print("Component description: " + ", ".join(f"{s}={n}" for s, n in described["coverage"].items()))
+    nets.write(circuit, out)
     write_owner_actions(report, described, out)
 
 

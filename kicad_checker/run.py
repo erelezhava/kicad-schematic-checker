@@ -205,10 +205,20 @@ def step_schematic(ctx) -> tuple[int, list[str]]:
     erc = read_json(out / "erc-summary.json")
     erc_err = sum(n for k, n in erc["counts"].items() if k.startswith("error:"))
     erc_warn = sum(n for k, n in erc["counts"].items() if k.startswith("warning:"))
+    connectivity = read_json(out / "nets.json") if (out / "nets.json").is_file() else {"coverage": {}, "split_nets": []}
+    split = connectivity["coverage"].get("split_nets", 0)
+    single = connectivity["coverage"].get("single_pin_nets", 0)
     notes = [f"identification: {_fmt(ident)}", f"description: {_fmt(desc)}",
-             f"ERC: {erc_err} errors, {erc_warn} warnings", "start with owner-actions.md"]
-    code = 2 if (ident.get("needs_review") or desc.get("needs_review") or desc.get("fail") or erc_err or erc_warn) else 0
-    return (1 if desc.get("fail") else code), notes
+             f"ERC: {erc_err} errors, {erc_warn} warnings"]
+    if split:
+        names = [f"{s['local_net']} / {s['global_net']}" for s in connectivity["split_nets"]]
+        notes.append(f"**split nets (open connections): {split}**, see nets.md: " + ", ".join(names[:4])
+                     + (" ..." if len(names) > 4 else ""))
+    notes += [f"named single-pin nets: {single} (see nets.md)" if single else "named single-pin nets: 0",
+              "start with nets.md and identification.md" if split else "start with identification.md"]
+    code = 2 if (ident.get("needs_review") or desc.get("needs_review") or desc.get("fail") or erc_err or erc_warn
+                 or single) else 0
+    return (1 if desc.get("fail") or split else code), notes
 
 
 def step_digikey(ctx) -> tuple[int, list[str]]:
@@ -550,7 +560,7 @@ def run(args) -> int:
         runlog.close()
 
 
-LOOK_FIRST = {"schematic": "`01_schematic/identification.md` (grouped by MPN), then `owner-actions.md`",
+LOOK_FIRST = {"schematic": "`01_schematic/nets.md` (open connections), `identification.md` (grouped by MPN), then `owner-actions.md`",
               "digikey": "`02_digikey/digikey.md`",
               "jlcpcb": "`03_jlcpcb/drc.md` and `preflight.txt`",
               "refplane": "`04_refplane/report.md` (+ `.svg` per layer)",

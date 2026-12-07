@@ -209,3 +209,15 @@ class FindIoc(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameMatchSeparators(unittest.TestCase):
+    """`_` inside a net name must end a name part, as it does in CubeMX signal names."""
+
+    def test_nss_and_sck_inside_longer_net_names(self):
+        for net, signal in (("MCU_L412_SPI1_NSS_PC104", "SPI1_NSS"), ("MCU_L412_SPI1_SCK_PC104", "SPI1_SCK"),
+                            ("SPI2_NCS_FLASH", "SPI2_NSS")):
+            self.assertTrue(cubemx.name_match(net, signal, None)[0], net)
+
+    def test_unrelated_names_still_differ(self):
+        self.assertFalse(cubemx.name_match("MCU_POWER_EN", "I2C3_SCL", None)[0])

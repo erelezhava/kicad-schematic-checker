@@ -31,10 +31,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .core import IDENTITY_ALIASES
 from .schematic import design_files, key, parse, quote, root_schematic
 
-MANUFACTURER_KEYS = {"manufacturer", "manufacturername", "mfr", "mfrname", "mfg"}
-MPN_KEYS = {"mpn", "manufacturerpartnumber", "manufacturerpart", "mfrpartnumber", "mfrpart", "mfrpn", "prtnum"}
+MANUFACTURER_KEYS = IDENTITY_ALIASES["manufacturer"]  # one list for the audit and the writer
+MPN_KEYS = IDENTITY_ALIASES["part_number"]
 PLACEHOLDERS = {"", "?", "-", "unknown", "tbd", "tbc", "todo", "n/a", "na", "none", "null"}
 ALIASES_PATH = Path(__file__).with_name("manufacturer_aliases.json")
 

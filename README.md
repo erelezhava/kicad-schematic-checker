@@ -96,6 +96,7 @@ Each single command writes into its own new folder under `runs/` (git-ignored). 
 
 | File | Content |
 | --- | --- |
+| `nets.md` | Split nets (local and global label with one name: open connections) and named single-pin nets |
 | `owner-actions.md` | **Start here.** Per component: what the owner must fill or correct |
 | `identification.md` | Manufacturer/MPN audit with a grouped "What to fix" summary |
 | `description.md` | Description audit and cross-checks |

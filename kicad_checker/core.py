@@ -25,10 +25,36 @@ def write_json(path, value):
 
 IDENTITY_ALIASES = {
     "manufacturer": {"manufacturer", "manufacturername", "mfr", "mfrname", "mfg"},
-    "part_number": {"mpn", "manufacturerpartnumber", "manufacturerpart", "mfrpartnumber", "mfrpart", "mfrpn", "prtnum"},
+    "part_number": {"mpn", "manufacturerpartnumber", "manufacturerpart", "mfrpartnumber", "mfrpart", "mfrpn", "prtnum",
+                    "partnum", "partnumber", "prtnumber", "mfgpn", "mfgpartnumber", "manufacturerpn", "mfrpartno",
+                    "manufacturerpartno", "mfgpartno"},
     "lcsc": {"lcsc", "lcscpart", "lcscpartnumber"},
     "jlcpcb": {"jlcpcb", "jlcpcbpart", "jlcpcbpartnumber"},
 }
+# Field names that look like a manufacturer or MPN field but are not read (SnapEDA's MF/MP, "Mfr. Part No."
+# spellings, ...). Reported as a hint when that role is missing, never read as identity: a guess could pick a
+# distributor's number. Supplier, price and link fields are left out of the hint.
+LIKELY_IDENTITY = {"manufacturer": re.compile(r"manuf|mfr|mfg|maker|vendor|^mf$"),
+                   "part_number": re.compile(r"part|prt|mpn|^mp$|pn$|partno|^pno$")}
+NOT_IDENTITY = re.compile(r"digikey|mouser|lcsc|jlc|snapeda|octopart|farnell|newark|arrow|rs|tme|supplier|price|"
+                          r"url|link|stock|availab|check|datasheet|footprint|description|value|reference|kifp|kikeywords|spice|sim")
+
+
+def unread_identity_fields(component, role):
+    """{field: value} whose name suggests `role` but is not one of IDENTITY_ALIASES[role]."""
+    found = {}
+    for name, raw in component.get("fields", {}).items():
+        k = re.sub(r"[^a-z0-9]", "", name.casefold())
+        value = identity_text(raw)
+        if role == "manufacturer" and LIKELY_IDENTITY["part_number"].search(k):
+            continue  # "Mfr Part No" names the part, not the maker
+        if (value and k not in IDENTITY_ALIASES[role] and LIKELY_IDENTITY[role].search(k)
+                and not any(k in IDENTITY_ALIASES[other] for other in IDENTITY_ALIASES)
+                and not NOT_IDENTITY.search(k)):
+            found[name] = value
+    return found
+
+
 IDENTITY_PLACEHOLDERS = {"", "?", "-", "unknown", "tbd", "tbc", "todo", "n/a", "na", "none", "null", "not specified", "to be determined"}
 
 
@@ -131,6 +157,14 @@ def identification(circuit):
                 reasons.append("Non-purchasable exemption needs Checker_ExemptionReason")
             if missing:
                 reasons.append("Missing " + ", ".join(missing))
+                unread = {role: unread_identity_fields(component, role) for role in missing}
+                unread = {role: fields for role, fields in unread.items() if fields}
+                if unread:
+                    item["unread_fields"] = unread
+                    reasons.append("; ".join(
+                        f"field {name!r} = {value!r} looks like a {role.replace('_', ' ')} but is not read: "
+                        f"rename it to {'MPN' if role == 'part_number' else 'Manufacturer'}"
+                        for role, fields in unread.items() for name, value in fields.items()))
             if conflicts:
                 reasons.append("Conflicting identity fields: " + ", ".join(conflicts))
             if supplier_only:

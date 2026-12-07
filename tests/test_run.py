@@ -225,5 +225,5 @@ class NothingCheckedIsNotOk(unittest.TestCase):
                       "steps": [{"step": "schematic", "folder": run.FOLDERS["schematic"], "exit": 2,
                                  "status": "open items", "notes": []}]}
             text = run.summary_markdown(record)
-            self.assertIn("01_schematic/identification.md", text)
+            self.assertIn("01_schematic/nets.md", text)
             self.assertNotIn("03_jlcpcb", text)

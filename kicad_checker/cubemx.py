@@ -38,9 +38,12 @@ RAIL_NAME = re.compile(r"(^|/)(GND[AD]?\d?|[ADP]GND|VSS[A-Z]?|VDD[A-Z]?|VCC[A-Z]
                        r"\+?\d+V\d*[A-Z]?|\+\d+\.\d+V)$", re.I)
 POWER_PIN_TYPES = ("power_in", "power_out")
 # Name variants treated as equal when comparing a net with a CubeMX signal or label.
-SYNONYMS = [(r"QUADSPI", "QSPI"), (r"OCTOSPI", "OSPI"), (r"BANK", "BK"), (r"D\+|DP\b", "DP"),
-            (r"D-|DM\b", "DM"), (r"JTMS-SWDIO|JTMS_SWDIO", "SWDIO"), (r"JTCK-SWCLK|JTCK_SWCLK", "SWCLK"),
-            (r"NCS\b", "CS"), (r"NSS\b", "CS"), (r"SCK\b", "CLK"), (r"USART", "UART"), (r"LPUART", "UART")]
+# `_E` ends a name part. Not `\b`: `_` is a word character, so `\b` never fires inside net names such as
+# MCU_SPI1_NSS_PC104 and only the CubeMX side ("SPI1_NSS") would be rewritten.
+_E = r"(?![A-Z0-9])"
+SYNONYMS = [(r"QUADSPI", "QSPI"), (r"OCTOSPI", "OSPI"), (r"BANK", "BK"), (r"D\+|DP" + _E, "DP"),
+            (r"D-|DM" + _E, "DM"), (r"JTMS-SWDIO|JTMS_SWDIO", "SWDIO"), (r"JTCK-SWCLK|JTCK_SWCLK", "SWCLK"),
+            (r"NCS" + _E, "CS"), (r"NSS" + _E, "CS"), (r"SCK" + _E, "CLK"), (r"USART", "UART"), (r"LPUART", "UART")]
 
 
 # --------------------------------------------------------------------------- .ioc

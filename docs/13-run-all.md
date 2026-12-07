@@ -24,7 +24,7 @@ board/
     ├── summary.md                    ← start here: one line per check
     ├── run.log                       ← everything: commands, kicad-cli calls, versions, timings, errors
     ├── run.json                      ← same, machine-readable (+ SHA-256 of every design file)
-    ├── 01_schematic/                 owner-actions.md, identification.md, description.md, ERC
+    ├── 01_schematic/                 nets.md, identification.md, owner-actions.md, description.md, ERC
     ├── 02_digikey/                   digikey.md (summary.md shows how many empty Manufacturer fields fill-manufacturer can fill)
     ├── 03_jlcpcb/                    <board>.kicad_dru, preflight.txt, drc.md, drc.json
     ├── 04_refplane/                  report.md, <layer>.svg
@@ -77,7 +77,7 @@ keys named in `.env.example` are replaced with `***`.
 | Code | Meaning |
 | --- | --- |
 | 0 | Nothing open in what was checked (not "design approved") |
-| 1 | At least one check failed (e.g. DRC error, refplane error, contradictory fields) |
+| 1 | At least one check failed (e.g. split net, DRC error, refplane error, contradictory fields) |
 | 2 | Open items: owner actions, needs_review, warnings, DRC not run, design changed during the run |
 | 3 | A step could not run (e.g. kicad-cli missing for the schematic step) |
 

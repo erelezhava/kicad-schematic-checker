@@ -18,6 +18,26 @@ class IdentificationTests(unittest.TestCase):
     def result(self, ref="C1"):
         return next(r for r in identification(self.circuit)["results"] if r["reference"] == ref)
 
+    def test_more_mpn_field_spellings_are_read(self):
+        component = self.circuit["components"]["C1"]
+        for name in ("Part.Num", "Prt.Number", "Part Number", "Mfr. Part No."):
+            component["part_number"] = None
+            component["fields"] = {"Manufacturer": "Murata Electronics", name: "GRM155R71C104KA88D"}
+            item = self.result()
+            self.assertEqual(item["part_number"], "GRM155R71C104KA88D", name)
+            self.assertNotIn("part_number", item["missing_fields"], name)
+
+    def test_unread_look_alike_fields_are_named_in_the_reason(self):
+        component = self.circuit["components"]["C1"]
+        component["part_number"] = component["manufacturer"] = None
+        component["fields"] = {"MF": "Abracon", "MP": "ABS07AIG32.768KHZ6T", "Digikey part": "535-X-ND",
+                               "SNAPEDA_PN": "ABS07", "JLC_Part": "C7065682"}
+        item = self.result()
+        self.assertEqual(item["status"], "needs_review")
+        self.assertEqual(item["unread_fields"], {"manufacturer": {"MF": "Abracon"},
+                                                 "part_number": {"MP": "ABS07AIG32.768KHZ6T"}})
+        self.assertIn("'MP' = 'ABS07AIG32.768KHZ6T' looks like a part number but is not read", item["reason"])
+
     def test_missing_manufacturer_and_supplier_only_are_incomplete(self):
         item = self.result()
         self.assertEqual(item["status"], "needs_review")
