@@ -24,6 +24,8 @@ readable by any AI assistant and runnable with the Python standard library.
   matching. Catalog target counts never establish engineering equivalence.
   Manufacturer documentation is needed for circuit-specific properties and active parts. LCSC/JLCPCB data is procurement
   data; it cannot approve engineering equivalence.
-- No automatic schematic/BOM edits or ordering. Reports go into new directories.
+- No automatic schematic/BOM edits or ordering. Reports go into new directories. `fill-manufacturer --apply`
+  and `set-fields --apply` write the schematic: run them only when the owner asks, with values the owner gave or
+  confirmed, after showing the preview.
 - Update `SOURCING_HANDOFF.md` when capability, schema, validation or next steps change.
 - Leave unrelated user files and the supplied older projects untouched.

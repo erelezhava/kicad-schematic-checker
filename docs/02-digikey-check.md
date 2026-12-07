@@ -35,7 +35,11 @@ Run it again later; what is already cached stays.
 | Item | Result when wrong |
 | --- | --- |
 | R/C/L value, voltage, tolerance, power, dielectric, package size contradict DigiKey | `fail` |
+| Leadless part (SLP, SON, DFN, QFN, BGA, "No Lead") on a chip footprint (`D_0402_1005Metric` …) | `fail`: use the manufacturer's land pattern |
+| Same imperial size, other metric code (`0402 (1006 Metric)` on a 1005 footprint) | `needs_review` |
+| Package name vs footprint name (SOT-23 = TO-236 = SC-59, SOT-353 = SC-70-5, SOD-323 = SC-76 …) differ | `needs_review`; a match is `pass` |
 | MPN not found, or several ambiguous listings | `needs_review` |
+| MPN found only with other punctuation (`ERJ2GEJ330X` → `ERJ-2GEJ330X`) | `needs_review` with the exact MPN to use (`set-fields R36.MPN=ERJ-2GEJ330X`) |
 | Manufacturer spelled differently from DigiKey | `needs_review` |
 | Lifecycle not Active (NRND, Obsolete…) | `needs_review` |
 | IC package / pin count from DigiKey's package name | reported only (names like `TO-39-3` can be wrong) |

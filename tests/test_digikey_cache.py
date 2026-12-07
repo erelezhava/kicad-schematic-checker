@@ -159,3 +159,40 @@ class _Response(io.BytesIO):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloseMatchTests(unittest.TestCase):
+    """Carrier_Board: ERJ2GEJ330X is listed by DigiKey only as ERJ-2GEJ330X."""
+
+    BODY = {"ProductsCount": 2, "ExactMatches": [],
+            "Products": [{"ManufacturerProductNumber": "ERJ-2GEJ330X", "Manufacturer": {"Name": "Panasonic Electronic Components"}},
+                         {"ManufacturerProductNumber": "ERJ-2GEJ331X", "Manufacturer": {"Name": "Panasonic Electronic Components"}}]}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cache = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_other_punctuation_is_suggested(self):
+        digikey.fetch(circuit("ERJ2GEJ330X"), self.cache, Stub((200, self.BODY)), log=lambda *_: None)
+        entry = digikey.load(self.cache, "ERJ2GEJ330X")
+        self.assertEqual([p["ManufacturerProductNumber"] for p in entry["close_matches"]], ["ERJ-2GEJ330X"])
+        item = digikey.audit_component("R36", part("R36", "ERJ2GEJ330X"), self.cache)
+        self.assertEqual(item["status"], "needs_review")
+        self.assertIn("DigiKey lists ERJ-2GEJ330X (Panasonic Electronic Components)", item["reason"])
+        self.assertEqual(item["suggested_fields"]["MPN"], ["ERJ-2GEJ330X"])
+
+    def test_old_not_found_entries_are_asked_again_once(self):
+        digikey.store(self.cache, "ERJ2GEJ330X", 200, OK_BODY)
+        path = digikey.cache_path(self.cache, "ERJ2GEJ330X")
+        old = json.loads(path.read_text())
+        del old["close_matches"]  # written before close matches were kept
+        path.write_text(json.dumps(old))
+        stub = Stub((200, self.BODY))
+        digikey.fetch(circuit("ERJ2GEJ330X"), self.cache, stub, log=lambda *_: None)
+        self.assertEqual(stub.asked, ["ERJ2GEJ330X"])
+        stub = Stub((200, self.BODY))
+        digikey.fetch(circuit("ERJ2GEJ330X"), self.cache, stub, log=lambda *_: None)
+        self.assertEqual(stub.asked, [])  # now cached with its close matches

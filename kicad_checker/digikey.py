@@ -141,6 +141,11 @@ def mpn_key(mpn):
     return " ".join(str(mpn).split()).casefold()
 
 
+def punct_key(mpn):
+    """MPN without spaces and punctuation: ERJ2GEJ330X and ERJ-2GEJ330X give the same key."""
+    return re.sub(r"[^A-Z0-9]", "", str(mpn).upper())
+
+
 def cache_path(cache_dir, mpn):
     digest = hashlib.sha256(mpn_key(mpn).encode()).hexdigest()[:16]
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", mpn_key(mpn).upper())[:60]
@@ -160,6 +165,10 @@ def store(cache_dir, mpn, status, body):
     if status == 200:
         entry["products_count"] = body.get("ProductsCount")
         entry["exact_matches"] = [trim_product(p) for p in body.get("ExactMatches") or []]
+        # Same characters, other punctuation (ERJ2GEJ330X typed for ERJ-2GEJ330X): kept to suggest the exact MPN.
+        entry["close_matches"] = [trim_product(p) for p in (body.get("Products") or [])
+                                  if punct_key(p.get("ManufacturerProductNumber", "")) == punct_key(mpn)
+                                  and mpn_key(p.get("ManufacturerProductNumber", "")) != mpn_key(mpn)][:5]
     else:
         entry["error"] = {k: body.get(k) for k in ("title", "detail", "status")} if isinstance(body, dict) else str(body)
     path = cache_path(cache_dir, mpn)
@@ -208,6 +217,8 @@ def usable(entry, max_age_days=MAX_AGE_DAYS, now=None):
     """
     if entry is None or entry.get("http_status") != 200:
         return False
+    if not entry.get("exact_matches") and "close_matches" not in entry:
+        return False  # "not found" stored before close matches were kept: ask once more
     if not max_age_days:
         return True
     age = entry_age_days(entry, now)
@@ -329,22 +340,80 @@ def compare_class(checks, cls, product):
         checks.add("category", "pass", f"DigiKey category matches a {cls}")
 
 
+# Leadless packages: terminals under the body, land pattern from the manufacturer. DigiKey often gives them
+# a chip size code too ("0402 (1006 Metric)" for SLP1006P2T), which made a chip footprint look right.
+LEADLESS = re.compile(r"(?<![A-Z])(?:SLP\w*|[A-Z0-9]*SON\w*|[A-Z0-9]*DFN\w*|[A-Z0-9]*QFN\w*|[A-Z0-9]*BGA|WLCSP|CSP|LGA)"
+                      r"(?![A-Z])|NO LEAD", re.IGNORECASE)
+CHIP_FOOTPRINT = re.compile(r"^(?:[^:]*:)?(?:R|C|L|D|LED|CP|Fuse|F)_\d{4,5}_\d{4,5}Metric", re.IGNORECASE)
+# Package name groups: names in one group are the same outline.
+PACKAGE_GROUPS = [
+    ("SOT-23-3", ["SOT-23-3", "SOT-23", "TO-236", "TO-236AB", "SC-59"]),
+    ("SOT-23-5", ["SOT-23-5", "SOT-25", "SC-74A", "SOT-753"]),
+    ("SOT-23-6", ["SOT-23-6", "SOT-26", "SC-74", "SOT-457"]),
+    ("SOT-323", ["SOT-323", "SC-70-3", "SC-70"]),
+    ("SOT-353", ["SOT-353", "SC-70-5", "SC-88A", "5-TSSOP", "TSSOP5", "TSSOP-5"]),
+    ("SOT-363", ["SOT-363", "SC-70-6", "SC-88", "6-TSSOP", "TSSOP6", "TSSOP-6"]),
+    ("SOT-523", ["SOT-523", "SC-89", "SC-75", "SOT-416"]),
+    ("SOT-883", ["SOT-883", "XDFN3", "DFN1006-3", "SC-101"]),
+    ("SOD-123", ["SOD-123"]), ("SOD-123F", ["SOD-123F", "SOD-123FL"]),
+    ("SOD-323", ["SOD-323", "SC-76", "SC-90"]), ("SOD-523", ["SOD-523", "SC-79"]), ("SOD-923", ["SOD-923"]),
+    ("SOT-223", ["SOT-223", "TO-261"]), ("SOT-89", ["SOT-89", "TO-243"]), ("DPAK", ["DPAK", "TO-252"]),
+    ("D2PAK", ["D2PAK", "TO-263"]),
+]
+
+
+def package_groups(text):
+    """Outline groups named in `text`. Longest names first so SOT-23-5 is not read as SOT-23."""
+    text = (text or "").upper().replace("_", "-")
+    found, taken = set(), []
+    names = {(variant, group) for group, members in PACKAGE_GROUPS for name in members
+             for variant in (name, name.replace("-", ""))}
+    for name, group in sorted(names, key=lambda x: -len(x[0])):
+        # SOT-23 alone means 3 pins; SOT-23-5 / -6 are other outlines. Other "-1" suffixes are variants (SOT353-1).
+        guard = r"(?![A-Z0-9])" + (r"(?!-[3568](?![0-9]))" if name in ("SOT-23", "SOT23") else "")
+        for m in re.finditer(r"(?<![A-Z0-9])" + re.escape(name) + guard, text):
+            if not any(a <= m.start() < b for a, b in taken):
+                found.add(group)
+                taken.append((m.start(), m.end()))
+    if "SC-70" in found and {"SOT-353", "SOT-363"} & found:
+        found.discard("SOT-323")
+    return found
+
+
 def compare_package(checks, component, product):
     case = parameter(product, "Package / Case")
-    footprint = footprint_size(component.get("footprint"))
-    details = {"digikey_package": case, "footprint": component.get("footprint")}
-    if not case:
+    device = parameter(product, "Supplier Device Package")
+    fp = component.get("footprint") or ""
+    footprint = footprint_size(fp)
+    details = {"digikey_package": case, "supplier_device_package": device, "footprint": fp or None}
+    if not case and not device:
         checks.add("package", "not_checked", "DigiKey lists no Package / Case", **details)
         return
-    imperial, metric = size_codes(case)
-    if not footprint or not (imperial or metric):
-        checks.add("package", "not_checked", f"DigiKey package {case!r}; footprint has no standard size code to compare. Verify the footprint against the datasheet", **details)
+    both = " / ".join(x for x in (case, device) if x)
+    if CHIP_FOOTPRINT.search(fp) and LEADLESS.search(both):
+        checks.add("package", "fail", f"DigiKey package is leadless ({both}), but the footprint is a chip footprint "
+                   f"({fp.split(':')[-1]}): use the manufacturer's land pattern", **details)
         return
-    wrong = (imperial - {footprint[0]}) | {f"{m} metric" for m in metric - {footprint[1]}}
-    if wrong:
-        checks.add("package", "fail", f"DigiKey package is {case}, but the footprint is {footprint[0]} ({footprint[1]} metric)", **details)
-    else:
-        checks.add("package", "pass", "DigiKey package matches the footprint size", **details)
+    imperial, metric = size_codes(case or "")
+    if footprint and (imperial or metric):
+        if imperial - {footprint[0]}:
+            checks.add("package", "fail", f"DigiKey package is {case}, but the footprint is {footprint[0]} ({footprint[1]} metric)", **details)
+        elif metric - {footprint[1]}:
+            checks.add("package", "needs_review", f"Same size code {footprint[0]}, but DigiKey gives {case} and the footprint is "
+                       f"{footprint[1]} metric: check the land pattern against the datasheet", **details)
+        else:
+            checks.add("package", "pass", "DigiKey package matches the footprint size", **details)
+        return
+    want, have = package_groups(both), package_groups(fp.split(":")[-1])
+    if want and have:
+        if want & have:
+            checks.add("package", "pass", f"DigiKey package {both} matches the footprint {fp.split(':')[-1]}", **details)
+        else:
+            checks.add("package", "needs_review", f"DigiKey package is {both}, the footprint name says "
+                       f"{', '.join(sorted(have))}: check the footprint", **details)
+        return
+    checks.add("package", "not_checked", f"DigiKey package {both!r}; footprint has no size code or package name to compare. "
+               "Verify the footprint against the datasheet", **details)
 
 
 def pin_count_hint(checks, component, product):
@@ -451,6 +520,16 @@ def audit_component(ref, component, cache_dir):
         return item
     products = [p for p in entry.get("exact_matches", []) if mpn_key(p.get("ManufacturerProductNumber", "")) == mpn_key(mpn)]
     if not products:
+        close = sorted({p.get("ManufacturerProductNumber") for p in entry.get("close_matches", [])} - {None})
+        if close:
+            makers = sorted({(p.get("Manufacturer") or {}).get("Name") for p in entry["close_matches"]} - {None})
+            item.update(status="needs_review",
+                        reason=f"MPN not found as written; DigiKey lists {' or '.join(close)}"
+                               + (f" ({', '.join(makers)})" if makers else "")
+                               + ": same characters, other punctuation. Correct the MPN field and run again")
+            item["suggestions"].append(f"Set MPN = {' or '.join(repr(m) for m in close)} (from DigiKey)")
+            item["suggested_fields"]["MPN"] = close
+            return item
         item.update(status="needs_review", reason="MPN not found on DigiKey (not proof of an error: DigiKey does not list every part). Confirm the MPN with the manufacturer")
         return item
     checks = Checks()

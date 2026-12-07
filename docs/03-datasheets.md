@@ -27,12 +27,19 @@ doesn't state; add `--all` when you need them.
    A design that is not in a git repository gets only its own folder and the one above it. The
    home folder is never searched, so `~/Documents` is not mistaken for project documents.
 
+   A PDF whose text names 3 or more different MPNs of this design is a reference schematic, a
+   BOM or a board specification, not a datasheet: it is not matched by its text (its file name
+   still counts) and `datasheets.md` lists it. Without this, NVIDIA's carrier-board schematics
+   stood in for the datasheets of the connectors and level shifters they use.
+
    A match by text or by family name does not tie the file to this exact part (an application
    note or an MCU datasheet can mention another part's number). Those rows read
    `found (verify)`: open the PDF once and confirm it.
 2. **Shared cache:** `cache/datasheets/` (PDFs stored by hash, with extracted text).
 3. **Download** from DigiKey's datasheet link (run `digikey-fetch` first): https first, 60 s
-   limit, real PDFs only.
+   limit, real PDFs only. TI links that go through a redirect page (`suppproductinfo.tsp`) are
+   tried as the direct `www.ti.com/lit/ds/symlink/<part>.pdf` first. Some manufacturers refuse
+   scripted downloads (Nexperia: HTTP 403): save those PDFs into `Docs/`.
 
 ## Options
 

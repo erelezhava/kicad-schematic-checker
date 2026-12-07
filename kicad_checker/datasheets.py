@@ -113,8 +113,28 @@ def url_filename(url):
     return name.casefold() if name.casefold().endswith(".pdf") else None
 
 
-def match_local(mpn, url, pdfs, cache_dir):
-    """Return (path, reason) for the best local PDF, ([paths], 'ambiguous') or (None, None)."""
+MULTI_PART_THRESHOLD = 3  # a PDF naming this many of the design's MPNs is a schematic, BOM or guide, not a datasheet
+
+
+def multi_part_documents(pdfs, mpns, cache_dir, threshold=MULTI_PART_THRESHOLD):
+    """{path: [mpns]} for PDFs whose text names `threshold` or more different MPNs of this design
+    (reference schematics, carrier-board specifications, BOMs). Their text does not identify one part."""
+    keys = {compact(m): m for m in mpns if len(compact(m)) >= 6}  # short codes match by accident
+    found = {}
+    for path in pdfs:
+        text = pdf_text(path, cache_dir)
+        if not text:
+            continue
+        text = compact(text)
+        named = sorted(m for k, m in keys.items() if k in text)
+        if len(named) >= threshold:
+            found[path] = named
+    return found
+
+
+def match_local(mpn, url, pdfs, cache_dir, skip_text=()):
+    """Return (path, reason) for the best local PDF, ([paths], 'ambiguous') or (None, None).
+    `skip_text`: PDFs not to match by their text (multi-part documents); their file name still counts."""
     key = compact(mpn)
     by_name = [p for p in pdfs if key in compact(p.stem)]
     if len(by_name) == 1:
@@ -126,6 +146,8 @@ def match_local(mpn, url, pdfs, cache_dir):
     candidates = by_name or by_url or pdfs
     by_text = []
     for path in candidates:
+        if path in skip_text:
+            continue
         text = pdf_text(path, cache_dir)
         if text and key in compact(text):
             by_text.append(path)
@@ -196,8 +218,24 @@ def candidate_urls(url):
     if url.startswith("//"):
         return ["https:" + url]
     if url.startswith("http://"):
-        return ["https://" + url[len("http://"):], url]
-    return [url]
+        return ti_direct(url) + ["https://" + url[len("http://"):], url]
+    return ti_direct(url) + [url]
+
+
+def ti_direct(url):
+    """TI's DigiKey links go through a redirect page (suppproductinfo.tsp?gotoUrl=.../lit/gpn/lm62460-q1)
+    that returns HTML to scripts. The datasheet itself is at /lit/ds/symlink/<part>.pdf."""
+    parsed = urllib.parse.urlsplit(url)
+    if not parsed.netloc.endswith("ti.com"):
+        return []
+    target = url
+    for _ in range(3):  # gotoUrl is sometimes encoded twice
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(target).query)
+        if "gotoUrl" not in query:
+            break
+        target = urllib.parse.unquote(query["gotoUrl"][0])
+    match = re.search(r"/lit/gpn/([A-Za-z0-9_.-]+)", target)
+    return [f"https://www.ti.com/lit/ds/symlink/{match.group(1).lower()}.pdf"] if match else []
 
 
 def download(url, cache_dir, mpn, opener=urllib.request.urlopen, total_seconds=TOTAL_SECONDS):
@@ -272,14 +310,16 @@ def find_datasheets(circuit, cache_dir=DEFAULT_CACHE, digikey_cache=digikey.DEFA
         source = Path(circuit.get("source") or "")
         doc_folders = project_doc_folders(source.parent) if source.suffix == ".kicad_sch" else []
     pdfs = local_pdfs(doc_folders)
+    wanted = wanted_parts(circuit, include_passives)
+    multi = multi_part_documents(pdfs, list(wanted), cache_dir) if pdftotext_available() else {}
     results = []
-    for mpn, refs in wanted_parts(circuit, include_passives).items():
+    for mpn, refs in wanted.items():
         entry = digikey.load(digikey_cache, mpn)
         products = [p for p in (entry or {}).get("exact_matches", [])
                     if digikey.mpn_key(p.get("ManufacturerProductNumber", "")) == digikey.mpn_key(mpn)]
         url = next((p.get("DatasheetUrl") for p in products if p.get("DatasheetUrl")), None)
         item = {"mpn": mpn, "references": refs, "url": url}
-        found, reason = match_local(mpn, url, pdfs, cache_dir)
+        found, reason = match_local(mpn, url, pdfs, cache_dir, skip_text=multi)
         if reason == "ambiguous":
             item.update(status="needs_review", reason="Several project PDFs match: " + ", ".join(str(p) for p in found)
                         + ". Keep one or rename the right one to contain the MPN")
@@ -313,6 +353,7 @@ def find_datasheets(circuit, cache_dir=DEFAULT_CACHE, digikey_cache=digikey.DEFA
         "pdftotext": pdftotext_available(),
         "coverage": {s: sum(r["status"] == s for r in results) for s in ("found", "needs_review", "missing")},
         "found_to_verify": sum(1 for r in results if r.get("verify")),
+        "multi_part_documents": {str(p): m for p, m in multi.items()},
         "unchecked": unchecked_parts(circuit, include_passives),
         "results": results,
     }
@@ -332,6 +373,11 @@ def datasheets_markdown(report):
     if report.get("unchecked"):
         lines.extend(["", f"Not checked, no single MPN ({len(report['unchecked'])}): " + ", ".join(report["unchecked"])
                       + ". Fill the MPN field (see identification) and run again."])
+    if report.get("multi_part_documents"):
+        lines.extend(["", f"Not used as a datasheet by text ({len(report['multi_part_documents'])} PDFs name "
+                      f"{MULTI_PART_THRESHOLD} or more MPNs of this design: reference schematics, specifications, BOMs):"])
+        lines.extend(f"- {Path(p).name}: {len(m)} MPNs ({', '.join(m[:4])}{' ...' if len(m) > 4 else ''})"
+                     for p, m in report["multi_part_documents"].items())
     if report.get("found_to_verify"):
         lines.extend(["", f"{report['found_to_verify']} of the found PDFs matched only by document text or family name "
                       "(`found (verify)` below): open them and confirm they are the datasheet of that part."])

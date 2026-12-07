@@ -125,6 +125,38 @@ def write_atomic(path: Path, text: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def new_property(text: str, symbol, field: str, value: str, newline: str = "\n"):
+    """Edit (start, end, replacement) adding a hidden property after the symbol's last one."""
+    last = symbol.children("property")[-1]
+    at = next((c for c in symbol.children("at")), None)
+    position = text[at.start:at.end] if at else "(at 0 0 0)"
+    line_start = text.rfind("\n", 0, last.start) + 1
+    indent = text[line_start:last.start]
+    new = (f"\n{indent}(property {quote(field)} {quote(value)}\n{indent}\t{position}"
+           f"\n{indent}\t(effects\n{indent}\t\t(font\n{indent}\t\t\t(size 1.27 1.27)\n{indent}\t\t)"
+           f"\n{indent}\t\t(hide yes)\n{indent}\t)\n{indent})")
+    return last.end, last.end, new.replace("\n", newline)
+
+
+def write_plans(plans, backup=False) -> str:
+    """Apply [(path, text, edits)]: every file is checked to parse before any is written, then each is
+    replaced atomically. Returns the backup stamp ('' without --backup)."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    changed = []
+    for path, text, edits in plans:
+        new = text
+        for start, end, replacement in sorted(edits, reverse=True):
+            new = new[:start] + replacement + new[end:]
+        parse(new)  # refuse to leave a broken file behind
+        changed.append((path, text, new))
+    for path, text, new in changed:  # nothing is written until every file has been checked
+        if backup:
+            with open(path.with_name(f"{path.name}.bak-{stamp}"), "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        write_atomic(path, new)
+    return stamp if backup else ""
+
+
 def plan_file(path: Path, wanted: dict, field: str = "Manufacturer"):
     """Return (text, edits, notes). edits = [(start, end, replacement)]."""
     text = read_exact(path)
@@ -156,15 +188,7 @@ def plan_file(path: Path, wanted: dict, field: str = "Manufacturer"):
             edits.append((s[1][2], s[1][3], quote(value)))
             notes.append(f"  set  {ref}: {s[0][1]} = {value!r} (existing empty field){why}")
             continue
-        last = symbol.children("property")[-1]
-        at = next((c for c in symbol.children("at")), None)
-        position = text[at.start:at.end] if at else "(at 0 0 0)"
-        line_start = text.rfind("\n", 0, last.start) + 1
-        indent = text[line_start:last.start]
-        new = (f"\n{indent}(property {quote(field)} {quote(value)}\n{indent}\t{position}"
-               f"\n{indent}\t(effects\n{indent}\t\t(font\n{indent}\t\t\t(size 1.27 1.27)\n{indent}\t\t)"
-               f"\n{indent}\t\t(hide yes)\n{indent}\t)\n{indent})")
-        edits.append((last.end, last.end, new.replace("\n", newline)))
+        edits.append(new_property(text, symbol, field, value, newline))
         notes.append(f"  add  {ref}: {field} = {value!r} (new hidden field){why}")
     return text, edits, notes
 
@@ -227,20 +251,8 @@ def run(args) -> int:
         print(f"\nPreview only: {total} change(s) in {len(plans)} file(s). Re-run with --apply to write.")
         return 0
     check_locks(plans)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    changed = []
-    for path, text, edits in plans:
-        new = text
-        for start, end, replacement in sorted(edits, reverse=True):
-            new = new[:start] + replacement + new[end:]
-        parse(new)  # refuse to leave a broken file behind
-        changed.append((path, text, new))
-    for path, text, new in changed:  # nothing is written until every file has been checked
-        if args.backup:
-            with open(path.with_name(f"{path.name}.bak-{stamp}"), "w", encoding="utf-8", newline="") as handle:
-                handle.write(text)
-        write_atomic(path, new)
-    kept = f"; backups *.bak-{stamp}" if args.backup else ""
+    stamp = write_plans(plans, args.backup)
+    kept = f"; backups *.bak-{stamp}" if stamp else ""
     print(f"\nWrote {total} change(s) in {len(plans)} file(s){kept}. Review with `git diff`, run Update PCB from "
           "Schematic (F8) in KiCad, then run the checks again.")
     return 0

@@ -8,7 +8,7 @@ For development priorities, milestones, and acceptance criteria, see the [projec
 
 - Needs **Python 3.10+** and **KiCad 10** (`kicad-cli`). No Python packages.
 - Optional: **`pdftotext`** (`sudo apt install poppler-utils`) for datasheet text search, and your own **DigiKey API keys** for catalog checks.
-- Never edits your design during a check. The one command that can (`fill-manufacturer`) is opt-in and previews first.
+- Never edits your design during a check. The two commands that can (`fill-manufacturer`, `set-fields`) are opt-in and preview first.
 
 ## What it checks
 
@@ -78,6 +78,8 @@ python3 -m kicad_checker inventory-check ~/projects/board/board.kicad_pro --stoc
 | `datasheet-fetch CIRCUIT --output DIR [--docs DIR] [--offline] [--all]` | optional | Locate a datasheet PDF per active part (`--all` adds R/C/L) |
 | `review CIRCUIT --rules R --evidence E --output DIR` | no | Evaluate rules; options `--snapshot`, `--docs-root`, `--digikey-cache cache/digikey` |
 | `fill-manufacturer PROJECT [--report R] [--prefer NAME] [--apply]` | no | Fill **empty** Manufacturer fields from DigiKey (newest `<project>_report_R<n>` by default; `tools/fill_fields.py` is the same tool) |
+| `set-fields PROJECT REF.FIELD=VALUE … [--csv FILE] [--apply]` | no | Write your own values by reference (`IC2.MPN=…`); MPN/Manufacturer mean every field of that role. See [docs/16](docs/16-set-fields-and-compare.md) |
+| `compare OLD_REPORT NEW_REPORT [--output FILE]` | no | What changed between two runs: connections joined/split, parts and fields, ERC and step counts. See [docs/16](docs/16-set-fields-and-compare.md) |
 
 **PCB manufacturability (JLCPCB):** `python3 -m jlcpcb_rules install BOARD.kicad_pro` writes
 KiCad 10 custom DRC rules generated from JLCPCB's capability table for the board's stackup;
@@ -147,7 +149,7 @@ Exact-MPN keyword search (API v4). A contradiction in value, category, ratings o
 
 ### Datasheets
 
-Search order per MPN: PDFs in the project's `Docs/`, `docs/`, `datasheets/`… (subfolders included, hidden folders like `.history` skipped). A file matches when its name contains the MPN, its name equals DigiKey's datasheet file name, or its text lists the MPN. Then the cache, then a download from DigiKey's link (https first, 60 s limit, real PDFs only). Two matching local files → `needs_review`. A failed download tells you the URL to fetch by hand.
+Search order per MPN: PDFs in the project's `Docs/`, `docs/`, `datasheets/`… (subfolders included, hidden folders like `.history` skipped). A file matches when its name contains the MPN, its name equals DigiKey's datasheet file name, or its text lists the MPN; a PDF that names 3 or more of the design's MPNs (reference schematic, BOM, specification) is not matched by its text. Then the cache, then a download from DigiKey's link (https first, TI's redirect pages turned into the direct `/lit/ds/symlink/<part>.pdf`, 60 s limit, real PDFs only). Two matching local files → `needs_review`. A failed download tells you the URL to fetch by hand.
 
 ### fill-manufacturer
 

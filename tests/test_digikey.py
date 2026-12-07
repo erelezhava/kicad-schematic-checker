@@ -255,3 +255,41 @@ class CliTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PackageFamilyTests(unittest.TestCase):
+    """Carrier_Board: leadless TVS diodes (SLP1006P2T, X1SON) sat on a chip-diode footprint and only the
+    1005-vs-1006 size code was reported."""
+
+    @staticmethod
+    def run_check(footprint, case, device=None):
+        product = {"Parameters": [{"ParameterText": "Package / Case", "ValueText": case},
+                                  {"ParameterText": "Supplier Device Package", "ValueText": device}]}
+        checks = digikey.Checks()
+        digikey.compare_package(checks, {"footprint": footprint}, product)
+        return checks.items[0]
+
+    def test_leadless_part_on_chip_footprint_fails(self):
+        fp = "Diode_SMD:D_0402_1005Metric_Pad0.77x0.64mm_HandSolder"
+        for device in ("SLP1006P2T", "2-X1SON (1x.60)"):
+            item = self.run_check(fp, "0402 (1006 Metric)", device)
+            self.assertEqual(item["status"], "fail", device)
+            self.assertIn("leadless", item["reason"])
+
+    def test_same_imperial_other_metric_is_a_lead(self):
+        item = self.run_check("Capacitor_SMD:C_0402_1005Metric", "0402 (1006 Metric)")
+        self.assertEqual(item["status"], "needs_review")
+
+    def test_other_imperial_size_still_fails(self):
+        item = self.run_check("Capacitor_SMD:C_0603_1608Metric", "0402 (1005 Metric)")
+        self.assertEqual(item["status"], "fail")
+
+    def test_package_names_are_compared_through_their_aliases(self):
+        cases = [("Package_TO_SOT_SMD:SOT-23", "TO-236-3, SC-59, SOT-23-3", "TO-236AB", "pass"),
+                 ("Package_TO_SOT_SMD:SOT-353_SC-70-5", "5-TSSOP, SC-70-5, SOT-353", "SC-70-5", "pass"),
+                 ("Diode_SMD:D_SOD-323_HandSoldering", "SC-76, SOD-323", "SOD-323", "pass"),
+                 ("lib:TSSOP5_SOT353-1_NEX", "5-TSSOP, SC-70-5, SOT-353", "5-TSSOP", "pass"),
+                 ("Package_TO_SOT_SMD:SOT-23", "SOT-23-6", "SOT-23-6", "needs_review"),
+                 ("Package_DFN_QFN:QFN-48-1EP_7x7mm", "48-UFQFN Exposed Pad", "48-UFQFPN (7x7)", "not_checked")]
+        for fp, case, device, status in cases:
+            self.assertEqual(self.run_check(fp, case, device)["status"], status, fp)

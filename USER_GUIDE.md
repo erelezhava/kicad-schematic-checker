@@ -4,7 +4,7 @@ Reviews a saved KiCad design, helps you source its parts, and checks the PCB aga
 limits. Plain Python commands; every run writes reports into a new folder. Same results
 whether you run it yourself or through Claude, ChatGPT/Codex or a local Ollama model.
 
-**It never** edits your schematic (except the opt-in `fill-manufacturer`), places orders, approves
+**It never** edits your schematic (except the opt-in `fill-manufacturer` and `set-fields`), places orders, approves
 a substitution, or turns missing data into a pass.
 
 ## Pick your task
@@ -16,6 +16,7 @@ a substitution, or turns missing data into a pass.
 | Install it, add my keys, try the demo | [0. Setup](docs/00-setup.md) | — |
 | Find missing or contradictory Manufacturer / MPN / Description | [1. Schematic check](docs/01-schematic-check.md) | no |
 | Check each MPN exists, is Active, matches value and package; fill empty Manufacturer fields (`fill-manufacturer`) | [2. DigiKey check](docs/02-digikey-check.md) | yes |
+| **Write MPN / Manufacturer / any field by reference** (`set-fields`), **see what changed between two runs** (`compare`) | [16. Set fields and compare](docs/16-set-fields-and-compare.md) | no |
 | Collect datasheet PDFs for every part | [3. Datasheets](docs/03-datasheets.md) | optional |
 | Check datasheet requirements (pin connections, cap values, pin counts) | [4. Rules review](docs/04-rules-review.md) | no |
 | **Know whether I can build N boards from our stock** | [5. Inventory check](docs/05-inventory-check.md) | optional |

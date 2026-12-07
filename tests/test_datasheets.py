@@ -235,3 +235,41 @@ class FamilyFileNameTests(unittest.TestCase):
             self.assertIn("part family STM32H743VI", why)
             found, _ = match_local("M24C02-WMN6TP", None, [other], Path(tmp) / "cache")
             self.assertIsNone(found)  # 'M24C02' is too short a prefix to trust
+
+
+class MultiPartDocumentTests(unittest.TestCase):
+    """Carrier_Board: NVIDIA reference schematics named J1/J4/U15/U4's MPNs and blocked the real datasheets."""
+
+    @unittest.skipUnless(datasheets.pdftotext_available(), "needs pdftotext")
+    def test_reference_schematic_is_not_a_datasheet_by_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            schematic = tmp / "P3768_A04_Concept_schematics.pdf"
+            make_pdf(schematic, "J1 2309413-1 J4 1-2199230-5 U15 TXB0302DQMR U4 FUSB301TMX")
+            datasheet = tmp / "fusb301.pdf"
+            make_pdf(datasheet, "FUSB301TMX USB Type-C controller")
+            mpns = ["2309413-1", "1-2199230-5", "TXB0302DQMR", "FUSB301TMX"]
+            multi = datasheets.multi_part_documents([schematic, datasheet], mpns, tmp / "cache")
+            self.assertEqual(list(multi), [schematic])
+            found, why = datasheets.match_local("TXB0302DQMR", None, [schematic, datasheet], tmp / "cache", skip_text=multi)
+            self.assertIsNone(found)  # not "ambiguous", so the cache and download still get a turn
+            found, why = datasheets.match_local("FUSB301TMX", None, [schematic, datasheet], tmp / "cache", skip_text=multi)
+            self.assertEqual((found, why), (datasheet, "document text lists the MPN"))
+
+    def test_file_name_still_counts_for_a_multi_part_document(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "TXB0302DQMR_and_friends.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            found, why = datasheets.match_local("TXB0302DQMR", None, [pdf], Path(tmp) / "cache", skip_text={pdf: []})
+            self.assertEqual((found, why), (pdf, "file name contains the MPN"))
+
+
+class TiRedirectTests(unittest.TestCase):
+    def test_gpn_redirect_becomes_the_symlink_pdf_first(self):
+        url = ("https://www.ti.com/general/docs/suppproductinfo.tsp?distId=10&gotoUrl="
+               "http%253A%252F%252Fwww.ti.com%252Flit%252Fgpn%252Flm62460-q1")
+        urls = datasheets.candidate_urls(url)
+        self.assertEqual(urls[0], "https://www.ti.com/lit/ds/symlink/lm62460-q1.pdf")
+        self.assertEqual(urls[-1], url)
+        self.assertEqual(datasheets.candidate_urls("https://www.st.com/resource/en/datasheet/stm32l412cb.pdf"),
+                         ["https://www.st.com/resource/en/datasheet/stm32l412cb.pdf"])

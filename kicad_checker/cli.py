@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import __version__, datasheets, digikey
-from . import cubemx, fill, library_part, nets
+from . import compare, cubemx, fill, library_part, nets, setfields
 from . import run as run_all
 from .sourcing import cli as sourcing_cli
 from .sourcing import bom as sourcing_bom
@@ -132,6 +132,8 @@ def main(argv=None):
     sourcing_partslist.add_command(sub)
     run_all.add_command(sub)
     fill.add_command(sub)
+    setfields.add_command(sub)
+    compare.add_command(sub)
     cubemx.add_command(sub)
     command = sub.add_parser("extract", help="Export saved project connectivity and ERC without editing the design")
     command.add_argument("project")
@@ -174,6 +176,10 @@ def main(argv=None):
             return run_all.run(args)
         if args.command == "fill-manufacturer":
             return fill.run(args)
+        if args.command == "set-fields":
+            return setfields.run(args)
+        if args.command == "compare":
+            return compare.run(args)
         if args.command == "mcu-pins":
             return cubemx.run(args)
         if args.command == "parts-list":
