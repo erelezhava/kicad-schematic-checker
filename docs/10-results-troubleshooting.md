@@ -44,6 +44,8 @@ design that wasn't copied exactly.
 | `No live source hashes. Use --snapshot …` | `review` on an imported netlist: add `--snapshot` |
 | `--boards is required when not running in a terminal` | Add `--boards N` |
 | `kicad-cli not found` | Install KiCad 10 and put `kicad-cli` on PATH, or set `KICAD_CLI` to its full path, or pass a netlist / `circuit.json` |
+| `… is KiCad 7.x; the checker needs KiCad 8 or newer` | An old `kicad-cli` was found first (it has no `sch erc`). Set `KICAD_CLI` to the KiCad 10 binary |
+| Summary shows `Checker v0.1.0` instead of a commit | The checker is not a git checkout (installed with pip): the package version is recorded instead |
 | `Project changed during export; save it and retry` | Save in KiCad, run again |
 | `No header row with a quantity column …` | `--column quantity="<header>" --column mpn="<header>"` |
 | `DigiKey credentials missing` | Fill `.env` ([Setup](00-setup.md#keys)). Results stay `unknown` |

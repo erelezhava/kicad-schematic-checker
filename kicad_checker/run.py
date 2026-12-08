@@ -36,7 +36,7 @@ import traceback
 from collections import Counter
 from pathlib import Path
 
-from . import credentials
+from . import credentials, erc_triage
 from .core import digest, read_json, write_json
 from .paths import CHECKER_ROOT, search_folders
 
@@ -171,11 +171,19 @@ def _kicad_cli() -> str | None:
 
 
 def _version(cmd: list[str]) -> str | None:
+    """stdout of a successful command; None when it fails (no git checkout, no git installed)."""
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        return (r.stdout or r.stderr).strip() or None
+        return r.stdout.strip() or None if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def checker_version() -> str:
+    """Git commit in a checkout, the package version when installed with pip."""
+    from . import __version__
+    commit = _version(["git", "-C", str(CHECKER_ROOT), "rev-parse", "--short", "HEAD"])
+    return commit or f"v{__version__}"
 
 
 def environment() -> dict:
@@ -184,7 +192,7 @@ def environment() -> dict:
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "checker_folder": str(CHECKER_ROOT),
-        "checker_commit": _version(["git", "-C", str(CHECKER_ROOT), "rev-parse", "--short", "HEAD"]),
+        "checker_commit": checker_version(),
         "checker_dirty": bool(_version(["git", "-C", str(CHECKER_ROOT), "status", "--porcelain"])),
         "kicad_cli": cli,
         "kicad_version": _version([cli, "version"]) if cli else None,
@@ -203,13 +211,15 @@ def step_schematic(ctx) -> tuple[int, list[str]]:
     ident = read_json(out / "identification.json")["coverage"]
     desc = read_json(out / "description.json")["coverage"]
     erc = read_json(out / "erc-summary.json")
+    if "triage" not in erc:  # report written by an older checker
+        erc = erc_triage.triage(erc)
     erc_err = sum(n for k, n in erc["counts"].items() if k.startswith("error:"))
     erc_warn = sum(n for k, n in erc["counts"].items() if k.startswith("warning:"))
     connectivity = read_json(out / "nets.json") if (out / "nets.json").is_file() else {"coverage": {}, "split_nets": []}
     split = connectivity["coverage"].get("split_nets", 0)
     single = connectivity["coverage"].get("single_pin_nets", 0)
     notes = [f"identification: {_fmt(ident)}", f"description: {_fmt(desc)}",
-             f"ERC: {erc_err} errors, {erc_warn} warnings"]
+             f"ERC: {erc_err} errors, {erc_warn} warnings (erc.md: {erc_triage.short(erc)})"]
     if split:
         names = [f"{s['local_net']} / {s['global_net']}" for s in connectivity["split_nets"]]
         notes.append(f"**split nets (open connections): {split}**, see nets.md: " + ", ".join(names[:4])

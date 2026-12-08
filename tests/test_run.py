@@ -227,3 +227,20 @@ class NothingCheckedIsNotOk(unittest.TestCase):
             text = run.summary_markdown(record)
             self.assertIn("01_schematic/nets.md", text)
             self.assertNotIn("03_jlcpcb", text)
+
+
+class VersionLines(unittest.TestCase):
+    def test_checker_version_without_git_is_the_package_version(self):
+        from kicad_checker import __version__
+        with mock.patch.object(run, "_version", return_value=None):
+            self.assertEqual(run.checker_version(), f"v{__version__}")
+
+    def test_failed_command_gives_none_not_its_error_text(self):
+        self.assertIsNone(run._version(["git", "-C", "/nonexistent-folder-for-test", "rev-parse", "HEAD"]))
+
+    def test_old_kicad_is_refused_with_a_clear_message(self):
+        with self.assertRaises(ValueError) as stop:
+            cli.check_kicad_version("7.0.11", "/usr/bin/kicad-cli")
+        self.assertIn("needs KiCad 8 or newer", str(stop.exception))
+        cli.check_kicad_version("10.0.8", "kicad-cli")
+        cli.check_kicad_version("", "kicad-cli")  # unknown version: let KiCad itself answer

@@ -76,6 +76,17 @@ class Compare(unittest.TestCase):
         self.assertIn("| R714 | footprint | C_0603 | R_0603 |", text)
         self.assertIn("Written:", out.getvalue())
 
+    def test_newly_read_field_is_not_a_design_change(self):
+        report(self.r0 / "x", {"C1": part("C1", fields={"Part Number": "GCM1555"})}, [])
+        report(self.r1 / "x", {"C1": part("C1", mpn="GCM1555", fields={"Part Number": "GCM1555"})}, [])
+        write_json(self.r0 / "x/run.json", {"environment": {"checker_commit": "138cda2"}})
+        write_json(self.r1 / "x/run.json", {"environment": {"checker_commit": "fb51c03"}})
+        result = compare.compare(self.r0 / "x", self.r1 / "x")
+        self.assertTrue(result["parts"]["changes"][0]["read_by_checker"])
+        text = compare.markdown(result)
+        self.assertIn("Checker 138cda2 → fb51c03", text)
+        self.assertIn("| C1 | part_number (*read by checker*) | — | GCM1555 |", text)
+
     def test_ref_ranges(self):
         self.assertEqual(compare.refs_text(["C3", "C1", "C2", "C5", "D3", "C6"]), "C1–C3, C5, C6, D3")
 

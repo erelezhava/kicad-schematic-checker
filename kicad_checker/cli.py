@@ -1,5 +1,6 @@
 import argparse
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import __version__, datasheets, digikey
-from . import compare, cubemx, fill, library_part, nets, setfields
+from . import compare, cubemx, erc_triage, fill, library_part, nets, setfields
 from . import run as run_all
 from .sourcing import cli as sourcing_cli
 from .sourcing import bom as sourcing_bom
@@ -26,6 +27,16 @@ def new_output(path):
     path = Path(path).resolve()
     path.mkdir(parents=True, exist_ok=False)
     return path
+
+
+MIN_KICAD = 8  # `kicad-cli sch erc` exists from KiCad 8 on
+
+
+def check_kicad_version(version: str, executable) -> None:
+    match = re.match(r"\s*(\d+)\.", version or "")
+    if match and int(match.group(1)) < MIN_KICAD:
+        raise ValueError(f"{executable} is KiCad {version.strip()}; the checker needs KiCad {MIN_KICAD} or newer "
+                         f"(KiCad 10 recommended; older kicad-cli has no ERC). Point KICAD_CLI at a newer kicad-cli")
 
 
 def run_kicad(executable, args):
@@ -86,6 +97,7 @@ def extract(args, allow_inside_project=False):
     with tempfile.TemporaryDirectory(prefix="kicad-review-") as tmp:
         tmp = Path(tmp)
         version = run_kicad(executable, ["version"])
+        check_kicad_version(version, executable)
         run_kicad(executable, ["sch", "export", "netlist", "--format", "kicadxml", "--output", str(tmp / "netlist.xml"), str(source)])
         run_kicad(executable, ["sch", "erc", "--format", "json", "--severity-all", "--output", str(tmp / "erc.json"), str(source)])
         if any(digest(p) != sha for p, sha in hashes.items()):
@@ -94,15 +106,17 @@ def extract(args, allow_inside_project=False):
         circuit["project_inputs"] = hashes
         circuit["extraction_version"] = version
         circuit["scope"] = "Saved default assembly only. Nets are not collapsed across components. ERC uses project settings and installed libraries."
-        summary = erc_summary(read_json(tmp / "erc.json"))
+        summary = erc_triage.triage(erc_summary(read_json(tmp / "erc.json")))
         out = new_output(output)
         shutil.copy2(tmp / "netlist.xml", out / "netlist.xml")
         shutil.copy2(tmp / "erc.json", out / "erc.json")
         write_json(out / "circuit.json", circuit)
         write_json(out / "erc-summary.json", summary)
+        (out / "erc.md").write_text(erc_triage.markdown(summary), encoding="utf-8")
         write_identification(circuit, out)
         print(f"Extracted {len(circuit['components'])} components and {len(circuit['nets'])} nets with KiCad {version}.")
-        print(f"ERC: {len(summary['findings'])} findings; {len(summary['ignored_checks'])} disabled check categories.")
+        print(f"ERC: {len(summary['findings'])} findings ({erc_triage.short(summary)}); "
+              f"{len(summary['ignored_checks'])} disabled check categories.")
         print(f"Saved to {out}")
     return 0
 

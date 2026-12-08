@@ -35,12 +35,16 @@ Run it again later; what is already cached stays.
 | Item | Result when wrong |
 | --- | --- |
 | R/C/L value, voltage, tolerance, power, dielectric, package size contradict DigiKey | `fail` |
+| Power stated **lower** than DigiKey lists (1/16 W described, 0.1 W listed) | `needs_review`: conservative; datasheets often give a standard and an extended rating (Vishay CRCW0402: 0.063 W / 0.1 W) |
 | Leadless part (SLP, SON, DFN, QFN, BGA, "No Lead") on a chip footprint (`D_0402_1005Metric` …) | `fail`: use the manufacturer's land pattern |
 | Same imperial size, other metric code (`0402 (1006 Metric)` on a 1005 footprint) | `needs_review` |
 | Package name vs footprint name (SOT-23 = TO-236 = SC-59, SOT-353 = SC-70-5, SOD-323 = SC-76 …) differ | `needs_review`; a match is `pass` |
 | MPN not found, or several ambiguous listings | `needs_review` |
 | MPN found only with other punctuation (`ERJ2GEJ330X` → `ERJ-2GEJ330X`) | `needs_review` with the exact MPN to use (`set-fields R36.MPN=ERJ-2GEJ330X`) |
-| Manufacturer spelled differently from DigiKey | `needs_review` |
+| Manufacturer that is not DigiKey's maker for this MPN | `needs_review` |
+
+Manufacturer names are compared after folding case, accents, punctuation and trailing words such as Inc., Electronics, North America, plus reviewed brand aliases (`Vishay Dale` = `Vishay`, `TI` = `Texas Instruments`, `GCT` = `Global Connector Technology`). DigiKey, sourcing, inventory and parts lists use the same comparison (`kicad_checker/manufacturers.py`).
+
 | Lifecycle not Active (NRND, Obsolete…) | `needs_review` |
 | IC package / pin count from DigiKey's package name | reported only (names like `TO-39-3` can be wrong) |
 

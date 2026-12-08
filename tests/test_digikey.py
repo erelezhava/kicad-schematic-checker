@@ -293,3 +293,26 @@ class PackageFamilyTests(unittest.TestCase):
                  ("Package_DFN_QFN:QFN-48-1EP_7x7mm", "48-UFQFN Exposed Pad", "48-UFQFPN (7x7)", "not_checked")]
         for fp, case, device, status in cases:
             self.assertEqual(self.run_check(fp, case, device)["status"], status, fp)
+
+
+class RatingDirectionTests(unittest.TestCase):
+    """Carrier_Board: CRCW0402 resistors described as 1/16 W while DigiKey lists 0.1 W. Vishay rates the
+    0402 at 0.063 W standard and 0.1 W extended, so the lower Description is conservative, not wrong."""
+
+    @staticmethod
+    def run_check(description, listed):
+        product = {"Parameters": [{"ParameterText": "Power (Watts)", "ValueText": listed}]}
+        checks = digikey.Checks()
+        digikey.compare_ratings(checks, "resistor", {"fields": {}}, product, description)
+        return [i for i in checks.items if i["check"] == "power"][0]
+
+    def test_lower_stated_power_is_a_lead(self):
+        item = self.run_check("100 kOhms 1% 0.063W, 1/16W Chip Resistor 0402", "0.1W, 1/10W")
+        self.assertEqual(item["status"], "needs_review")
+        self.assertIn("conservative", item["reason"])
+
+    def test_higher_stated_power_still_fails(self):
+        self.assertEqual(self.run_check("RES 100K 1% 1/4W 0402", "0.063W, 1/16W")["status"], "fail")
+
+    def test_same_power_passes(self):
+        self.assertEqual(self.run_check("RES 22 OHM 1% 1/10W 0402", "0.1W, 1/10W")["status"], "pass")

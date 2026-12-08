@@ -48,6 +48,19 @@ This skips ERC and the "is the project saved and unchanged" check.
   Fix: use one label type for both, or connect through a hierarchical sheet pin.
 - **Named nets with one pin, `needs_review`:** a label that reaches a single pin. Fine for a labelled,
   unused connector or module pin; otherwise the other end is missing. Grouped by part.
+  Parts or nets where that is intended go into `<project>.checker.json` next to the `.kicad_pro`
+  (e.g. `Carrier_Board.checker.json`); they are then counted in one line instead of listed:
+
+  ```json
+  {"single_pin_ok": {"parts": ["J1", "J2", "J3"], "nets": ["CAM_*"]}}
+  ```
+
+**ERC, sorted** (`erc.md`) — KiCad's findings grouped by what has to change, errors first:
+open or dangling connections, power nets without a source (add a PWR_FLAG), symbol pin types
+(mounting holes with an Input pin, GND/EPAD pins marked Power output, Unspecified pins, a pin marked
+Power input that is really the part's own output), net names, library links, unused no-connect flags.
+Each row carries the usual fix. The grouping reads only the finding type and the pin names KiCad
+prints, so it is a reading aid, not a verdict.
 
 **Description** — every part needs one. For R/C/L (`R1`, `C2`, `L3`…) it must state the value
 and, when the footprint has a size code, the package. Both are compared with the Value, the
@@ -68,7 +81,8 @@ if you buy them, they need an MPN.
 | File | Read it for |
 | --- | --- |
 | `nets.md` | **Check first if it lists split nets:** open connections, then named single-pin nets |
-| `owner-actions.md` | Per component: what to fill or correct |
+| `owner-actions.md` | What to fill or correct; parts with the same actions are one entry (`C1–C19, C25 (20 parts)`) |
+| `erc.md` | KiCad ERC grouped by what to change (circuit, power flag, symbol pin type, names, library) |
 | `identification.md` | Manufacturer/MPN audit, with a grouped "What to fix" summary |
 | `description.md` | Description audit and cross-checks |
 | `circuit.json` | Input for every other command |

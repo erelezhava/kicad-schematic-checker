@@ -6,7 +6,7 @@ Checks a saved KiCad design for incomplete or contradictory part data and for vi
 
 For development priorities, milestones, and acceptance criteria, see the [project plan](docs/project-plan.md).
 
-- Needs **Python 3.10+** and **KiCad 10** (`kicad-cli`). No Python packages.
+- Needs **Python 3.10+** and **KiCad 10** (`kicad-cli`; 8 and 9 work for the schematic, older versions are refused: no command-line ERC). No Python packages.
 - Optional: **`pdftotext`** (`sudo apt install poppler-utils`) for datasheet text search, and your own **DigiKey API keys** for catalog checks.
 - Never edits your design during a check. The two commands that can (`fill-manufacturer`, `set-fields`) are opt-in and preview first.
 
@@ -99,7 +99,8 @@ Each single command writes into its own new folder under `runs/` (git-ignored). 
 | File | Content |
 | --- | --- |
 | `nets.md` | Split nets (local and global label with one name: open connections) and named single-pin nets |
-| `owner-actions.md` | **Start here.** Per component: what the owner must fill or correct |
+| `owner-actions.md` | **Start here.** What the owner must fill or correct, parts with the same actions grouped |
+| `erc.md` | KiCad ERC grouped by what to change: circuit, power flag, symbol pin type, names, library |
 | `identification.md` | Manufacturer/MPN audit with a grouped "What to fix" summary |
 | `description.md` | Description audit and cross-checks |
 | `digikey.md` | DigiKey comparison per component |

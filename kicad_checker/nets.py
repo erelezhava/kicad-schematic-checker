@@ -11,7 +11,30 @@ Reported as needs_review, grouped by part, never as a verdict.
 
 from __future__ import annotations
 
+import fnmatch
+import json
+from pathlib import Path
+
 from .core import write_json
+
+SETTINGS_SUFFIX = ".checker.json"
+
+
+def project_settings(circuit: dict) -> dict:
+    """<project>.checker.json next to the root schematic, e.g. Carrier_Board.checker.json:
+    {"single_pin_ok": {"parts": ["J1", "J2", "J3"], "nets": ["CAM_*"]}}"""
+    source = circuit.get("source")
+    if not source:
+        return {}
+    path = Path(source).with_name(Path(source).stem + SETTINGS_SUFFIX)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    data["_path"] = str(path)
+    return data
 
 AUTO_PREFIXES = ("Net-(", "unconnected-(")
 
@@ -30,7 +53,9 @@ def _pins(net: dict) -> list[str]:
     return out
 
 
-def check(circuit: dict) -> dict:
+def check(circuit: dict, settings: dict | None = None) -> dict:
+    ok = (settings or {}).get("single_pin_ok") or {}
+    ok_parts, ok_nets = set(ok.get("parts", [])), list(ok.get("nets", []))
     nets = circuit.get("nets", [])
     global_nets = {n["name"]: n for n in nets if n.get("name") and not n["name"].startswith("/") and not _auto(n["name"])}
     split, single = [], []
@@ -53,10 +78,17 @@ def check(circuit: dict) -> dict:
             continue
         if len(net.get("nodes", [])) == 1:
             node = net["nodes"][0]
-            single.append({"status": "needs_review", "net": name, "ref": node["ref"], "pin": _pins(net)[0]})
+            allowed = node["ref"] in ok_parts or any(fnmatch.fnmatchcase(name.rsplit("/", 1)[-1], p) for p in ok_nets)
+            single.append({"status": "info" if allowed else "needs_review", "net": name, "ref": node["ref"],
+                           "pin": _pins(net)[0]})
+    allowed = [i for i in single if i["status"] == "info"]
+    single = [i for i in single if i["status"] != "info"]
     by_part: dict[str, list[dict]] = {}
     for item in single:
         by_part.setdefault(item["ref"], []).append(item)
+    allowed_by_part: dict[str, int] = {}
+    for item in allowed:
+        allowed_by_part[item["ref"]] = allowed_by_part.get(item["ref"], 0) + 1
     return {
         "schema_version": 1,
         "scope": "Exported netlist of the default assembly. Split nets are open connections; single-pin named nets are leads.",
@@ -65,6 +97,8 @@ def check(circuit: dict) -> dict:
         "split_nets": split,
         "single_pin_nets": single,
         "single_pin_by_part": {ref: len(items) for ref, items in sorted(by_part.items(), key=lambda kv: -len(kv[1]))},
+        "single_pin_allowed": {"count": len(allowed), "by_part": allowed_by_part,
+                               "settings": (settings or {}).get("_path")},
     }
 
 
@@ -82,9 +116,15 @@ def markdown(report: dict) -> str:
         for item in report["split_nets"]:
             lines.append("| " + " | ".join(cell(v) for v in (item["local_net"], ", ".join(item["local_pins"]),
                                                              item["global_net"], ", ".join(item["global_pins"]))) + " |")
+    allowed = report.get("single_pin_allowed") or {}
+    if allowed.get("count"):
+        lines += ["", f"{allowed['count']} more single-pin nets are marked fine in `{Path(allowed['settings']).name}` "
+                      "and not listed: " + ", ".join(f"{r} {n}" for r, n in allowed["by_part"].items())]
     if report["single_pin_nets"]:
         lines += ["", "## Named nets that reach only one pin", "",
-                  "Fine for a labelled, unused connector or module pin; otherwise the other end is missing.", "",
+                  "Fine for a labelled, unused connector or module pin; otherwise the other end is missing. "
+                  "Parts or nets that are fine this way can be listed in `<project>.checker.json` "
+                  '(`{"single_pin_ok": {"parts": ["J1"], "nets": ["CAM_*"]}}`).', "",
                   "| Part | Count | Nets |", "| --- | --- | --- |"]
         grouped: dict[str, list[str]] = {}
         for item in report["single_pin_nets"]:
@@ -97,7 +137,7 @@ def markdown(report: dict) -> str:
 
 
 def write(circuit: dict, out) -> dict:
-    report = check(circuit)
+    report = check(circuit, project_settings(circuit))
     write_json(out / "nets.json", report)
     (out / "nets.md").write_text(markdown(report), encoding="utf-8")
     c = report["coverage"]

@@ -25,8 +25,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import credentials
+from .manufacturers import manufacturer_key  # one name comparison for every tool
 from .paths import CACHE_ROOT
-from .core import component_exemption, identity_candidates
+from .core import by_ref, component_exemption, identity_candidates
 from .description import (DIMENSION, RATING_FIELDS, component_class, field_by_keys,
                           footprint_size, normalize_description, percent_values, power_values, same_power,
                           size_codes, DESCRIPTION_KEYS)
@@ -188,7 +189,7 @@ def load(cache_dir, mpn):
 def circuit_mpns(circuit):
     """Unique declared MPNs of populated, non-exempt parts (conflicting MPNs are skipped)."""
     mpns = {}
-    for ref, component in sorted(circuit["components"].items()):
+    for ref, component in by_ref(circuit["components"].items()):
         if component_exemption(ref, component):
             continue
         values = list(dict.fromkeys(identity_candidates(component, "part_number").values()))
@@ -257,27 +258,6 @@ def fetch(circuit, cache_dir, client, refresh=False, log=print, max_age_days=MAX
 
 
 # --- manufacturer names -----------------------------------------------------------
-
-MANUFACTURER_STOPWORDS = {"inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "llc",
-                          "gmbh", "nv", "bv", "ag", "sa", "plc", "kk", "usa", "the", "group", "international",
-                          "technologies", "technology", "electronics", "electronic", "components", "semiconductor",
-                          "semiconductors", "devices"}
-MANUFACTURER_ALIASES = {
-    "ti": "texas instruments", "adi": "analog", "analog": "analog", "linear": "analog", "ltc": "analog",
-    "maxim integrated": "analog", "maxim": "analog", "st": "stmicroelectronics", "stm": "stmicroelectronics",
-    "atmel": "microchip", "microsemi": "microchip", "on": "onsemi", "fairchild": "onsemi",
-    "international rectifier": "infineon", "ir": "infineon", "cypress": "infineon",
-    "intersil": "renesas", "idt": "renesas", "avx": "kyocera avx", "kyocera": "kyocera avx",
-    "wurth": "würth elektronik", "würth": "würth elektronik", "wurth elektronik": "würth elektronik", "we": "würth elektronik",
-    "panasonic": "panasonic", "samsung": "samsung electro mechanics", "sem": "samsung electro mechanics",
-}
-
-
-def manufacturer_key(name):
-    words = [w for w in re.sub(r"[^\w]+", " ", str(name).casefold()).split() if w not in MANUFACTURER_STOPWORDS]
-    key = " ".join(words)
-    return MANUFACTURER_ALIASES.get(key, key)
-
 
 def manufacturer_matches(declared, products):
     """Products whose manufacturer equals the declared one; fall back to word-prefix matches."""
@@ -493,6 +473,11 @@ def compare_ratings(checks, cls, component, product, description):
                 checks.add(rating, "needs_review", f"{label} {raw!r} cannot be read")
             elif all(any(same(v, l) for l in listed) for v in values):
                 checks.add(rating, "pass", f"{label} {rating} matches DigiKey ({listed_text})", digikey_value=listed_text)
+            elif rating == "power" and max(values) < max(listed):
+                # A lower stated rating is conservative, and DigiKey often lists a manufacturer's extended rating
+                # (Vishay CRCW0402: 0.063 W standard, 0.1 W extended). A lead, not a contradiction.
+                checks.add(rating, "needs_review", f"{label} states {rating} {raw!r}, lower than DigiKey's {listed_text}: "
+                           "conservative; the datasheet may give both a standard and an extended rating", digikey_value=listed_text)
             else:
                 checks.add(rating, "fail", f"{label} states {rating} {raw!r}, DigiKey lists {listed_text} for this MPN", digikey_value=listed_text)
 
@@ -591,7 +576,7 @@ def audit_component(ref, component, cache_dir):
 
 
 def digikey_audit(circuit, cache_dir):
-    results = [audit_component(ref, component, cache_dir) for ref, component in sorted(circuit["components"].items())]
+    results = [audit_component(ref, component, cache_dir) for ref, component in by_ref(circuit["components"].items())]
     stamps = sorted(r["fetched_at"] for r in results if r.get("fetched_at"))
     oldest_days = entry_age_days({"fetched_at": stamps[0]}) if stamps else None
     return {

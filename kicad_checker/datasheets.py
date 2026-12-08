@@ -26,7 +26,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .core import component_exemption, identity_candidates
+from .core import by_ref, component_exemption, identity_candidates
 from .description import component_class
 from . import digikey
 from .paths import CACHE_ROOT
@@ -283,7 +283,7 @@ def download(url, cache_dir, mpn, opener=urllib.request.urlopen, total_seconds=T
 def wanted_parts(circuit, include_passives=False):
     """{mpn: [refs]} for populated parts with one declared MPN; R/C/L skipped unless asked."""
     parts = {}
-    for ref, component in sorted(circuit["components"].items()):
+    for ref, component in by_ref(circuit["components"].items()):
         if component_exemption(ref, component) or (component_class(ref) and not include_passives):
             continue
         mpns = list(dict.fromkeys(identity_candidates(component, "part_number").values()))
@@ -295,7 +295,7 @@ def wanted_parts(circuit, include_passives=False):
 def unchecked_parts(circuit, include_passives=False):
     """Refs that wanted_parts() would look at but cannot: no MPN, or several different MPNs."""
     refs = []
-    for ref, component in sorted(circuit["components"].items()):
+    for ref, component in by_ref(circuit["components"].items()):
         if component_exemption(ref, component) or (component_class(ref) and not include_passives):
             continue
         if len(set(identity_candidates(component, "part_number").values())) != 1:

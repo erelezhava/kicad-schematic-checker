@@ -4,7 +4,6 @@ DigiKey discovers parts. JLCPCB resolves explicit C-number mappings. LCSC exact-
 lookups are in lcsc.py. Missing access is always unknown.
 """
 
-import re
 import difflib
 import hashlib
 import json
@@ -15,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import credentials, digikey
+from ..manufacturers import manufacturer_key  # one name comparison for every tool
 from .jlc_auth import JLCPCBAuthenticator
 from .requirements import OPTIONAL_SEARCH_KEYS
 
@@ -23,37 +23,6 @@ SUPPLIERS = ("digikey", "lcsc", "jlcpcb")
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-# Trailing legal/descriptive words removed before comparing manufacturer names, so
-# "Melexis" = "Melexis Technologies NV" and "Murata" = "Murata Electronics". Only trailing
-# words are removed; the exact MPN must still match, so the merge cannot join two parts.
-MANUFACTURER_SUFFIXES = {"inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "llc", "lp",
-                         "plc", "gmbh", "ag", "sa", "nv", "bv", "srl", "spa", "kk", "oy", "ab", "technologies",
-                         "technology", "electronics", "electronic", "semiconductor", "semiconductors", "components",
-                         "international", "group", "holdings", "industries", "usa", "america", "north", "europe", "the",
-                         "elektronik"}
-# Reviewed brand/short-name aliases (key after suffix removal -> canonical key).
-MANUFACTURER_ALIASES = {"ti": "texas instruments", "st": "stmicroelectronics", "stmicro": "stmicroelectronics",
-                        "adi": "analog devices", "on": "onsemi", "on semiconductor": "onsemi", "on semi": "onsemi",
-                        "vishay dale": "vishay", "vishay beyschlag": "vishay", "vishay siliconix": "vishay",
-                        "vishay sfernice": "vishay", "vishay bccomponents": "vishay", "vishay bc components": "vishay",
-                        "yageo group": "yageo", "nxp": "nxp", "infineon": "infineon",
-                        # DigiKey's long names for makers usually written short in schematics
-                        "samsung electro mechanics": "samsung", "samsung electromechanics": "samsung", "semco": "samsung",
-                        "panasonic industry": "panasonic", "koa speer": "koa", "wurth": "wurth", "wuerth": "wurth",
-                        "w rth": "wurth", "nexperia usa": "nexperia", "rohm": "rohm", "taiyo yuden": "taiyo yuden",
-                        "maxim": "analog devices", "maxim integrated": "analog devices", "linear technology": "analog devices",
-                        "analog devices maxim integrated": "analog devices", "analog devices inc maxim integrated": "analog devices", "te connectivity passive product": "te connectivity",
-                        "stmicroelectronics": "stmicroelectronics", "micro commercial co": "mcc", "micro commercial": "mcc"}
-
-
-def manufacturer_key(name):
-    words = re.sub(r"[^a-z0-9]+", " ", str(name or "").casefold()).split()
-    while len(words) > 1 and words[-1] in MANUFACTURER_SUFFIXES:
-        words.pop()
-    key = " ".join(words)
-    return MANUFACTURER_ALIASES.get(key, key)
 
 
 def identity(manufacturer, mpn):

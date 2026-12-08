@@ -24,7 +24,7 @@ board/
     ├── summary.md                    ← start here: one line per check
     ├── run.log                       ← everything: commands, kicad-cli calls, versions, timings, errors
     ├── run.json                      ← same, machine-readable (+ SHA-256 of every design file)
-    ├── 01_schematic/                 nets.md, identification.md, owner-actions.md, description.md, ERC
+    ├── 01_schematic/                 nets.md, erc.md, identification.md, owner-actions.md, description.md, ERC
     ├── 02_digikey/                   digikey.md (summary.md shows how many empty Manufacturer fields fill-manufacturer can fill)
     ├── 03_jlcpcb/                    <board>.kicad_dru, preflight.txt, drc.md, drc.json
     ├── 04_refplane/                  report.md, <layer>.svg

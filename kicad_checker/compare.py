@@ -9,12 +9,12 @@ Nothing in the design is read or changed: run it before a commit to see what the
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from pathlib import Path
 
 from . import nets as nets_check
-from .core import read_json, write_json
+from .core import read_json, ref_key, write_json
+from .description import ref_ranges
 
 COMPARED = ("value", "footprint", "part_number", "manufacturer", "dnp")
 STEP_FILES = {"identification": "01_schematic/identification.json", "description": "01_schematic/description.json",
@@ -23,26 +23,14 @@ STEP_FILES = {"identification": "01_schematic/identification.json", "description
 
 
 def natural(ref: str):
-    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", ref)]
+    return ref_key(ref)
 
 
 def refs_text(refs, limit=40) -> str:
     """R1, R2, R3, R7 -> 'R1–R3, R7'."""
-    refs = sorted(set(refs), key=natural)
-    out, run = [], []
-    for ref in refs + [None]:
-        m = re.fullmatch(r"([A-Za-z_#]*)(\d+)", ref) if ref else None
-        if run and m and m.group(1) == run[-1][0] and int(m.group(2)) == run[-1][1] + 1:
-            run.append((m.group(1), int(m.group(2))))
-            continue
-        if run:
-            out.append(f"{run[0][0]}{run[0][1]}" + (f"–{run[-1][0]}{run[-1][1]}" if len(run) > 2 else
-                                                     (f", {run[-1][0]}{run[-1][1]}" if len(run) == 2 else "")))
-        run = [(m.group(1), int(m.group(2)))] if m else []
-        if ref and not m:
-            out.append(ref)
-    text = ", ".join(out)
-    return text if len(out) <= limit else ", ".join(out[:limit]) + f", … ({len(refs)} parts)"
+    text = ref_ranges(refs)
+    parts = text.split(", ")
+    return text if len(parts) <= limit else ", ".join(parts[:limit]) + f", … ({len(set(refs))} parts)"
 
 
 def load(folder: Path) -> dict:
@@ -93,9 +81,13 @@ def parts(a: dict, b: dict) -> dict:
     changes, field_groups = [], defaultdict(list)
     for ref in sorted(set(ca) & set(cb), key=natural):
         x, y = ca[ref], cb[ref]
+        same_fields = x.get("fields", {}) == y.get("fields", {})
         for name in COMPARED:
             if x.get(name) != y.get(name):
-                changes.append({"ref": ref, "what": name, "before": x.get(name), "after": y.get(name)})
+                change = {"ref": ref, "what": name, "before": x.get(name), "after": y.get(name)}
+                if name in ("part_number", "manufacturer") and same_fields:
+                    change["read_by_checker"] = True  # same fields, a newer checker reads another field name
+                changes.append(change)
         fx, fy = x.get("fields", {}), y.get("fields", {})
         for name in sorted(set(fx) | set(fy)):
             if fx.get(name) == fy.get(name):
@@ -116,6 +108,8 @@ def counts_delta(before: dict | None, after: dict | None) -> list[tuple[str, int
 
 def compare(old_folder, new_folder) -> dict:
     a, b = load(old_folder), load(new_folder)
+    checker = [((read_json(f["folder"] / "run.json") if (f["folder"] / "run.json").is_file() else {})
+                .get("environment", {}).get("checker_commit")) for f in (a, b)]
     split_a = {s["local_net"]: s for s in a["nets"]["split_nets"]}
     split_b = {s["local_net"]: s for s in b["nets"]["split_nets"]}
     erc_a = (a["erc"] or {}).get("counts") if a["erc"] else None
@@ -123,6 +117,7 @@ def compare(old_folder, new_folder) -> dict:
     return {
         "schema_version": 1,
         "old": str(a["folder"]), "new": str(b["folder"]),
+        "checker": checker,
         "same_design": Path(a["circuit"].get("source") or "").name == Path(b["circuit"].get("source") or "").name,
         "parts": parts(a["circuit"], b["circuit"]),
         "connectivity": connectivity(a["circuit"], b["circuit"]),
@@ -143,6 +138,11 @@ def markdown(report: dict) -> str:
     lines = [f"# {old} → {new}", ""]
     if not report["same_design"]:
         lines += ["**The two reports come from different root schematics.**", ""]
+    versions = report.get("checker") or [None, None]
+    if all(versions) and versions[0] != versions[1]:
+        lines += [f"Checker {versions[0]} → {versions[1]}: result counts can change because the checker changed, "
+                  "not the design. Rows marked *read by checker* are fields the newer checker reads; the schematic "
+                  "fields themselves are unchanged.", ""]
     lines += ["## Connectivity", ""]
     if not (c["joined"] or c["split"] or c["renamed"] or s["fixed"] or s["new"]):
         lines.append("No connection changed.")
@@ -166,7 +166,8 @@ def markdown(report: dict) -> str:
     if p["changes"]:
         lines += ([""] if lines[-1] else []) + ["| Part | What | Before | After |", "| --- | --- | --- | --- |"]
         cell = lambda v: str(v if v not in (None, "") else "—").replace("|", "\\|")
-        lines += [f"| {x['ref']} | {x['what']} | {cell(x['before'])} | {cell(x['after'])} |" for x in p["changes"]
+        lines += [f"| {x['ref']} | {x['what']}{' (*read by checker*)' if x.get('read_by_checker') else ''} | "
+                  f"{cell(x['before'])} | {cell(x['after'])} |" for x in p["changes"]
                   if x["what"] != "manufacturer" or len(p["changes"]) <= 40]
         moved = sum(1 for x in p["changes"] if x["what"] == "manufacturer")
         if moved and len(p["changes"]) > 40:

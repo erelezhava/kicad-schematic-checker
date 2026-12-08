@@ -14,7 +14,7 @@ The parser never turns an unreadable text into a fail.
 import re
 from decimal import Decimal
 
-from .core import component_exemption, identity_text
+from .core import by_ref, component_exemption, identity_text, ref_key
 from .units import dielectric, dielectric_in_text, format_quantity, schematic_quantity
 
 DESCRIPTION_KEYS = {"description", "desc"}
@@ -221,7 +221,7 @@ class Audit:
 
 def description_audit(circuit):
     results = []
-    for ref, component in sorted(circuit["components"].items()):
+    for ref, component in by_ref(circuit["components"].items()):
         cls = component_class(ref)
         item = {"reference": ref, "sheet_path": component.get("sheet_path"), "component_class": cls or "other",
                 "classification_basis": "reference prefix" if cls else None,
@@ -302,11 +302,38 @@ def owner_actions(identification_report, description_report, digikey_report=None
 
 
 def owner_actions_markdown(actions):
+    """Parts with the same list of actions are one entry: 'C1–C19, C25 (20 parts)'."""
     lines = ["# Owner actions", "",
-             "Fill or correct these schematic fields in KiCad, save, then re-run extraction. The checker never edits the design.", ""]
+             "Fill or correct these schematic fields in KiCad (or with `set-fields`), save, then run the checks again. "
+             "Checks never edit the design.", ""]
     if not actions:
         lines.append("Nothing to fill: no open identification, description or DigiKey items.")
-    for ref in sorted(actions, key=lambda r: (re.sub(r"\d+", "", r), int(re.sub(r"\D", "", r) or 0))):
-        lines.append(f"- **{ref}**")
-        lines.extend(f"  - {text}" for text in actions[ref])
+        return "\n".join(lines) + "\n"
+    groups = {}
+    for ref in sorted(actions, key=ref_key):
+        groups.setdefault(tuple(actions[ref]), []).append(ref)
+    lines.append(f"{len(actions)} parts, {len(groups)} different action lists.")
+    lines.append("")
+    for texts, refs in sorted(groups.items(), key=lambda kv: (-len(kv[1]), ref_key(kv[1][0]))):
+        count = f" ({len(refs)} parts)" if len(refs) > 1 else ""
+        lines.append(f"- **{ref_ranges(refs)}**{count}")
+        lines.extend(f"  - {text}" for text in texts)
     return "\n".join(lines) + "\n"
+
+
+def ref_ranges(refs):
+    """C1, C2, C3, C5 -> 'C1–C3, C5' (natural order, runs of three or more joined)."""
+    out, run = [], []
+    for ref in sorted(set(refs), key=ref_key) + [None]:
+        m = re.fullmatch(r"(\D*?)(\d+)", ref) if ref else None
+        if run and m and m.group(1) == run[-1][0] and int(m.group(2)) == run[-1][1] + 1:
+            run.append((m.group(1), int(m.group(2))))
+            continue
+        if run:
+            first, last = run[0], run[-1]
+            out.append(f"{first[0]}{first[1]}" if len(run) == 1 else
+                       f"{first[0]}{first[1]}, {last[0]}{last[1]}" if len(run) == 2 else f"{first[0]}{first[1]}–{last[0]}{last[1]}")
+        run = [(m.group(1), int(m.group(2)))] if m else []
+        if ref and not m:
+            out.append(ref)
+    return ", ".join(out)

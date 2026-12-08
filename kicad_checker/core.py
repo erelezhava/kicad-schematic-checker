@@ -11,6 +11,16 @@ from .units import (convert, dielectric, dielectric_in_text, is_dielectric_prope
                     schematic_quantity, text_token, to_decimal, unit_mismatch_reason)
 
 
+
+def ref_key(ref):
+    """Natural order for references: C2 before C10, U2A before U2B, #PWR last."""
+    return [(0, int(t)) if t.isdigit() else (1, t) for t in re.split(r"(\d+)", str(ref)) if t]
+
+
+def by_ref(items):
+    """circuit["components"].items() in natural reference order."""
+    return sorted(items, key=lambda kv: ref_key(kv[0]))
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -134,7 +144,7 @@ def value_mpn_check(ref, component, mpn):
 def identification(circuit):
     """Audit declared identity of every exported component, without catalog lookups."""
     results = []
-    for ref, component in sorted(circuit["components"].items()):
+    for ref, component in by_ref(circuit["components"].items()):
         candidates = {role: identity_candidates(component, role) for role in IDENTITY_ALIASES}
         values = {role: list(dict.fromkeys(items.values())) for role, items in candidates.items()}
         missing = [role for role in ("manufacturer", "part_number") if not values[role]]
@@ -244,9 +254,9 @@ def identification_markdown(report, heading=1):
             if isinstance(members, dict):
                 count = sum(len(refs) for refs in members.values())
                 lines.append(f"- {title}: {count}")
-                lines.extend(f"  - `{cell(mpn)}`: {', '.join(refs)}" for mpn, refs in sorted(members.items()))
+                lines.extend(f"  - `{cell(mpn)}`: {', '.join(sorted(refs, key=ref_key))}" for mpn, refs in sorted(members.items()))
             else:
-                lines.append(f"- {title}: {len(members)} — {', '.join(members)}")
+                lines.append(f"- {title}: {len(members)} — {', '.join(sorted(members, key=ref_key))}")
     lines.extend(["", "| Component | Sheet | Manufacturer | MPN | LCSC/JLCPCB | Status | Reason |", "| --- | --- | --- | --- | --- | --- | --- |"])
     for item in report["results"]:
         supplier = "; ".join(f"{role}: {', '.join(values)}" for role, values in item["supplier_part_numbers"].items() if values)

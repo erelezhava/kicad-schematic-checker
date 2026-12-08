@@ -62,3 +62,27 @@ class SinglePinNets(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AllowList(unittest.TestCase):
+    """<project>.checker.json marks single-pin nets that are fine (unused SoM / connector pins)."""
+
+    def test_parts_and_net_patterns(self):
+        settings = {"single_pin_ok": {"parts": ["J1"], "nets": ["CAM_*"]}, "_path": "/x/board.checker.json"}
+        report = nets.check(circuit(("SOM_PIN90", [node("J1", "90")]), ("/CSI/CAM_GPIO1", [node("U9", "4")]),
+                                    ("FUSB_ID", [node("U4", "3", "ID")])), settings)
+        self.assertEqual(report["coverage"]["single_pin_nets"], 1)
+        self.assertEqual(report["single_pin_allowed"]["by_part"], {"J1": 1, "U9": 1})
+        self.assertIn("2 more single-pin nets are marked fine in `board.checker.json`", nets.markdown(report))
+
+    def test_settings_file_next_to_the_root_schematic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "board.kicad_sch"
+            (Path(tmp) / "board.checker.json").write_text('{"single_pin_ok": {"parts": ["J1"]}}')
+            c = circuit(("SOM_PIN90", [node("J1", "90")]))
+            c["source"] = str(root)
+            nets.write(c, Path(tmp))
+            self.assertEqual(read_json(Path(tmp) / "nets.json")["coverage"]["single_pin_nets"], 0)
+            (Path(tmp) / "board.checker.json").write_text("{broken")
+            with self.assertRaises(ValueError):
+                nets.project_settings(c)
