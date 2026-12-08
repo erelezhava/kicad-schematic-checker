@@ -150,7 +150,7 @@ Exact-MPN keyword search (API v4). A contradiction in value, category, ratings o
 
 ### Datasheets
 
-Search order per MPN: PDFs in the project's `Docs/`, `docs/`, `datasheets/`… (subfolders included, hidden folders like `.history` skipped). A file matches when its name contains the MPN, its name equals DigiKey's datasheet file name, or its text lists the MPN; a PDF that names 3 or more of the design's MPNs (reference schematic, BOM, specification) is not matched by its text. Then the cache, then a download from DigiKey's link (https first, TI's redirect pages turned into the direct `/lit/ds/symlink/<part>.pdf`, 60 s limit, real PDFs only). Two matching local files → `needs_review`. A failed download tells you the URL to fetch by hand.
+Search order per MPN: PDFs in the project's `Docs/`, `docs/`, `datasheets/`… (subfolders included, hidden folders like `.history` skipped). A file matches when its name contains the MPN, its name equals DigiKey's datasheet file name, or its text lists the MPN; a PDF that names 3 or more of the design's MPNs (reference schematic, BOM, specification) is not matched by its text. `run` copies every PDF it got from the cache or a download into `<project>/datasheets/<MPN>.pdf` and lists the missing ones in `<project>/datasheets/missed/MISSED.md` (drop PDFs there; `--no-project-datasheets` turns this off). Then the cache, then a download from DigiKey's link (https first, TI's redirect pages turned into the direct `/lit/ds/symlink/<part>.pdf`, 60 s limit, real PDFs only). Two matching local files → `needs_review`. A failed download tells you the URL to fetch by hand.
 
 ### fill-manufacturer
 

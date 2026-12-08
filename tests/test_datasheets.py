@@ -273,3 +273,58 @@ class TiRedirectTests(unittest.TestCase):
         self.assertEqual(urls[-1], url)
         self.assertEqual(datasheets.candidate_urls("https://www.st.com/resource/en/datasheet/stm32l412cb.pdf"),
                          ["https://www.st.com/resource/en/datasheet/stm32l412cb.pdf"])
+
+
+class ProjectCopyTests(unittest.TestCase):
+    """Datasheets that came from the shared cache or a download are copied into the project; missing ones are
+    listed in datasheets/missed/MISSED.md, and a PDF dropped there is filed on the next run."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.project, self.cache = root / "board", root / "cache"
+        self.project.mkdir()
+        self.cache.mkdir()
+        self.cached = self.cache / "abc.pdf"
+        self.cached.write_bytes(b"%PDF-1.4 cached\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def report(self, *results):
+        return {"results": list(results)}
+
+    def test_copy_and_missed_list(self):
+        sha = datasheets.sha256_file(self.cached)
+        report = self.report(
+            {"mpn": "TPD4E02B04QDQARQ1", "references": ["D2"], "status": "found", "source": "downloaded",
+             "path": str(self.cached), "sha256": sha},
+            {"mpn": "BAT54C-QR", "references": ["D37", "D38"], "status": "missing", "url": "https://x/BAT54C-Q.pdf",
+             "reason": "download failed: HTTP Error 403: Forbidden. Put the PDF into the project docs folder (from x)"},
+            {"mpn": "LP5912", "references": ["U1"], "status": "found", "source": "project_docs",
+             "path": str(self.project / "Docs" / "lp5912.pdf"), "sha256": "x"})
+        saved = datasheets.save_to_project(report, self.project)
+        folder = self.project / "datasheets"
+        self.assertEqual(saved["copied"], ["TPD4E02B04QDQARQ1"])  # project docs are left where they are
+        self.assertTrue((folder / "TPD4E02B04QDQARQ1.pdf").is_file())
+        listing = (folder / "missed" / "MISSED.md").read_text()
+        self.assertIn("| BAT54C-QR | D37, D38 | https://x/BAT54C-Q.pdf | download failed: HTTP Error 403: Forbidden |", listing)
+        self.assertEqual(datasheets.save_to_project(report, self.project)["copied"], [])  # same file: not copied again
+
+    def test_pdf_dropped_into_missed_is_filed_and_the_list_goes_away(self):
+        missed = self.project / "datasheets" / "missed"
+        missed.mkdir(parents=True)
+        (missed / "MISSED.md").write_text("old list")
+        dropped = missed / "BAT54C-QR datasheet.pdf"
+        dropped.write_bytes(b"%PDF-1.4 owner\n")
+        report = self.report({"mpn": "BAT54C-QR", "references": ["D37"], "status": "found", "source": "project_docs",
+                              "path": str(dropped), "sha256": "x"})
+        saved = datasheets.save_to_project(report, self.project)
+        self.assertEqual(saved["moved_from_missed"], ["BAT54C-QR"])
+        self.assertTrue((self.project / "datasheets" / "BAT54C-QR.pdf").is_file())
+        self.assertFalse(missed.exists())  # list deleted, folder empty -> removed
+        self.assertEqual(report["results"][0]["path"], str(self.project / "datasheets" / "BAT54C-QR.pdf"))
+
+    def test_safe_file_names(self):
+        self.assertEqual(datasheets.safe_name("ABS07AIG-32.768KHZ-6-T"), "ABS07AIG-32.768KHZ-6-T")
+        self.assertEqual(datasheets.safe_name("TPS 5430/DDA"), "TPS_5430_DDA")

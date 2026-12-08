@@ -20,6 +20,8 @@ project (KiCad's `.history/` and old report folders are ignored).
 board/
 ├── board.kicad_pro
 ├── ...
+├── datasheets/                       ← PDFs from the cache or a download, named <MPN>.pdf (--no-project-datasheets: off)
+│   └── missed/MISSED.md              ← datasheets still missing; drop the PDFs here, the next run files them
 └── board_report_R0/                  ← first run; next run makes _R1, then _R2 ...
     ├── summary.md                    ← start here: one line per check
     ├── run.log                       ← everything: commands, kicad-cli calls, versions, timings, errors

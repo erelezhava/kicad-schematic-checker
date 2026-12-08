@@ -177,6 +177,9 @@ def main(argv=None):
     command.add_argument("--digikey-cache", default=str(digikey.DEFAULT_CACHE), help="DigiKey cache with datasheet URLs")
     command.add_argument("--all", action="store_true", help="Include R/C/L parts too")
     command.add_argument("--offline", action="store_true", help="Never download; use project docs and cache only")
+    command.add_argument("--save-to", metavar="PROJECT_DIR",
+                         help="Copy found PDFs to PROJECT_DIR/datasheets/<MPN>.pdf and list missing ones in "
+                              "PROJECT_DIR/datasheets/missed/MISSED.md (run does this for the project by default)")
     command = sub.add_parser("digikey-check", help="Compare cached DigiKey data with the schematic (offline)")
     command.add_argument("circuit")
     command.add_argument("--cache", default=str(digikey.DEFAULT_CACHE))
@@ -227,6 +230,8 @@ def main(argv=None):
             report = datasheets.find_datasheets(circuit, Path(args.cache), Path(args.digikey_cache),
                                                 [Path(d) for d in args.docs] if args.docs else None,
                                                 include_passives=args.all, offline=args.offline)
+            if args.save_to:
+                datasheets.save_to_project(report, Path(args.save_to))
             out = new_output(args.output)
             write_json(out / "datasheets.json", report)
             (out / "datasheets.md").write_text(datasheets.datasheets_markdown(report), encoding="utf-8")

@@ -465,6 +465,7 @@ def step_datasheets(ctx) -> tuple[int, list[str]]:
     print(f"$ python3 -m kicad_checker datasheet-fetch {circuit} --output {out}"
           + "".join(f" --docs {f}" for f in folders) + (" --offline" if ctx["offline"] else ""))
     report = datasheets.find_datasheets(read_json(circuit), doc_folders=folders, offline=ctx["offline"])
+    saved = None if ctx.get("no_project_datasheets") else datasheets.save_to_project(report, ctx["pro"].parent)
     out.mkdir()
     write_json(out / "datasheets.json", report)
     (out / "datasheets.md").write_text(datasheets.datasheets_markdown(report), encoding="utf-8")
@@ -477,6 +478,12 @@ def step_datasheets(ctx) -> tuple[int, list[str]]:
                      + ", ".join(unchecked[:8]) + (" ..." if len(unchecked) > 8 else "") + ")")
     if missing:
         notes.append("missing: " + ", ".join(missing[:8]) + (" ..." if len(missing) > 8 else ""))
+    if saved:
+        folder = Path(saved["folder"])
+        notes.append(f"project copy: {folder.name}/ ({len(saved['copied'])} new"
+                     + (f", {len(saved['moved_from_missed'])} filed from missed/" if saved["moved_from_missed"] else "") + ")"
+                     + (f"; missing ones listed in {folder.name}/{datasheets.MISSED_FOLDER}/{datasheets.MISSED_LIST}, "
+                        "drop the PDFs there" if saved["missed"] else ""))
     weak = [r["mpn"] for r in report["results"] if r.get("verify")]
     if weak:
         notes.append(f"{len(weak)} matched by document text or family name only, confirm it is the right PDF: "
@@ -512,7 +519,7 @@ def run(args) -> int:
               "checks": checks, "environment": env,
               "inputs": {str(p): digest(p) for p in inputs}, "steps": []}
     ctx = {"pro": pro, "root": root, "offline": args.offline, "yes": args.yes, "tier": args.tier,
-           "accept": args.accept, "refplane_args": args.refplane_args or [], "ioc": args.ioc}
+           "no_project_datasheets": getattr(args, "no_project_datasheets", False), "accept": args.accept, "refplane_args": args.refplane_args or [], "ioc": args.ioc}
     old_out, old_err = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = _Tee(old_out, runlog, "out"), _Tee(old_err, runlog, "err")
     try:
@@ -610,6 +617,9 @@ def add_command(sub) -> None:
     c.add_argument("--checks", default=",".join(STEPS), help=f"comma list (default all): {','.join(STEPS)}")
     c.add_argument("--offline", action="store_true", help="no DigiKey requests; use the cache only")
     c.add_argument("-y", "--yes", action="store_true", help="no questions (refplane uses saved answers or guesses)")
+    c.add_argument("--no-project-datasheets", action="store_true",
+                   help="do not copy datasheets into <project>/datasheets/ (default: copy, and list missing ones in "
+                        "datasheets/missed/MISSED.md)")
     c.add_argument("--tier", default="tiered", choices=("tiered", "standard", "advanced"), help="JLC rule strictness")
     c.add_argument("--accept", default="", help="JLC paid options you accept: small_via,hdi,via_in_pad,backdrill")
     c.add_argument("--ioc", help="STM32CubeMX .ioc for the mcu_pins check (default: the one .ioc in the project/repo)")

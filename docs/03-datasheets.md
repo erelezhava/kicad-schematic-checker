@@ -35,11 +35,34 @@ doesn't state; add `--all` when you need them.
    A match by text or by family name does not tie the file to this exact part (an application
    note or an MCU datasheet can mention another part's number). Those rows read
    `found (verify)`: open the PDF once and confirm it.
-2. **Shared cache:** `cache/datasheets/` (PDFs stored by hash, with extracted text).
+2. **Shared cache:** `cache/datasheets/` in the checker folder (PDFs stored by hash, with extracted
+   text), or `~/.cache/kicad_checker/` when installed with pip; `KICAD_CHECKER_CACHE` overrides.
 3. **Download** from DigiKey's datasheet link (run `digikey-fetch` first): https first, 60 s
    limit, real PDFs only. TI links that go through a redirect page (`suppproductinfo.tsp`) are
    tried as the direct `www.ti.com/lit/ds/symlink/<part>.pdf` first. Some manufacturers refuse
    scripted downloads (Nexperia: HTTP 403): save those PDFs into `Docs/`.
+
+## Datasheets in the project
+
+`run` keeps project-specific datasheets with the project (turn it off with `--no-project-datasheets`;
+`datasheet-fetch` does the same with `--save-to PROJECT_DIR`):
+
+```
+board/
+├── board.kicad_pro
+└── datasheets/
+    ├── TPD4E02B04QDQARQ1.pdf      copied from the shared cache or a download, named by MPN
+    └── missed/
+        └── MISSED.md              MPN, parts, where to get it, why it failed
+```
+
+- PDFs already in your own docs folders are left where they are.
+- Download a missing PDF by hand (Nexperia, Semtech and some others refuse scripts), save it into
+  `datasheets/missed/` with the MPN in the file name, and run again: it is found, moved to
+  `datasheets/<MPN>.pdf` and dropped from `MISSED.md`. When nothing is missing, `MISSED.md` and the
+  empty `missed/` folder are removed.
+- `datasheets/` is one of the folder names the search reads, so the next run finds everything there.
+- Don't want the PDFs in git? Add `datasheets/` to the design repo's `.gitignore`, or delete the folder.
 
 ## Options
 

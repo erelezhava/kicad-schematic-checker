@@ -359,6 +359,65 @@ def find_datasheets(circuit, cache_dir=DEFAULT_CACHE, digikey_cache=digikey.DEFA
     }
 
 
+PROJECT_FOLDER = "datasheets"   # next to the .kicad_pro; also a folder name the search reads
+MISSED_FOLDER = "missed"         # inside it: the list of PDFs still to get, and where to drop them
+MISSED_LIST = "MISSED.md"
+
+
+def safe_name(mpn: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", mpn).strip("._") or "part"
+
+
+def save_to_project(report: dict, project_dir) -> dict:
+    """Keep project-specific datasheets in the project: copy every PDF that came from the shared cache
+    or a download to <project>/datasheets/<MPN>.pdf, and list the missing ones in
+    <project>/datasheets/missed/MISSED.md. A PDF dropped into missed/ is found by the next run (its
+    file name contains the MPN) and moved up to datasheets/<MPN>.pdf. Project docs are never changed."""
+    target = Path(project_dir) / PROJECT_FOLDER
+    missed = target / MISSED_FOLDER
+    copied, moved = [], []
+    for item in report["results"]:
+        if item.get("status") != "found" or not item.get("path"):
+            continue
+        source = Path(item["path"])
+        dest = target / f"{safe_name(item['mpn'])}.pdf"
+        if item.get("source") in ("cache", "downloaded"):
+            if not (dest.is_file() and sha256_file(dest) == item.get("sha256")):
+                target.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, dest)
+                copied.append(item["mpn"])
+            item["project_copy"] = str(dest)
+        elif missed in source.parents and not dest.exists():  # dropped in by the owner: file it with the others
+            target.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(source), dest)
+            item["path"], item["project_copy"] = str(dest), str(dest)
+            moved.append(item["mpn"])
+    still = [r for r in report["results"] if r.get("status") == "missing"]
+    listing = missed / MISSED_LIST
+    if still:
+        missed.mkdir(parents=True, exist_ok=True)
+        rows = ["# Missed datasheets", "",
+                f"{len(still)} datasheets could not be found or downloaded. Save each PDF into this folder with the MPN "
+                "in its file name (for example `<MPN>.pdf`) and run the checks again: it is picked up, moved to "
+                f"`{PROJECT_FOLDER}/<MPN>.pdf` and dropped from this list.", "",
+                "| MPN | Parts | Get it from | Why it is missing |", "| --- | --- | --- | --- |"]
+        for r in still:
+            reason = re.sub(r"\. Put the PDF into the project docs folder.*$", "", r.get("reason") or "")
+            rows.append("| " + " | ".join(str(v).replace("|", "\\|") for v in (
+                r["mpn"], ", ".join(r["references"]), r.get("url") or "manufacturer's site (DigiKey lists no link)",
+                reason)) + " |")
+        listing.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    else:
+        if listing.is_file():
+            listing.unlink()
+        if missed.is_dir() and not any(missed.iterdir()):
+            missed.rmdir()
+    summary = {"folder": str(target), "copied": copied, "moved_from_missed": moved,
+               "missed": [r["mpn"] for r in still], "missed_list": str(listing) if still else None}
+    report["project_folder"] = summary
+    return summary
+
+
 def datasheets_markdown(report):
     def cell(value):
         return str(value or "—").replace("|", "\\|")
@@ -366,6 +425,12 @@ def datasheets_markdown(report):
     lines = ["# Datasheets", "", report["scope"], "",
              f"Project document folders: {', '.join(report['doc_folders']) or 'none found'}",
              f"Shared cache: {report['cache_dir']}", ""]
+    saved = report.get("project_folder")
+    if saved:
+        lines += [f"Copied into the project: {len(saved['copied'])} new in `{saved['folder']}`"
+                  + (f"; {len(saved['moved_from_missed'])} filed from `missed/`" if saved["moved_from_missed"] else "")
+                  + (f". Still missing: {len(saved['missed'])}, listed in `{saved['missed_list']}` (drop the PDFs there)"
+                     if saved["missed"] else ". Nothing missing."), ""]
     if not report["pdftotext"]:
         lines.extend(["`pdftotext` is not installed, so PDFs were matched by file name only "
                       "(install poppler-utils for text matching).", ""])
