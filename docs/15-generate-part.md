@@ -24,8 +24,9 @@ KiCad files. The assistant transcribes and you review. The calculation is determ
   (`SOIC127P600X175-8N`) unless you set `footprint_name`.
 - **3D model**: a STEP AP214 file of coloured boxes for body, leads, exposed pad and pin-1 mark.
   It is accurate for fit and height checks and MCAD export, but it is not a vendor model.
-- **Symbol**: one rectangular unit. Pins go on left, right, top or bottom in the order you list them,
-  all on the 100 mil grid. Footprint, Datasheet, Description, Manufacturer and MPN fields are filled.
+- **Symbol**: one rectangle per unit (give pins a `unit` number to split an FPGA or MCU by bank or
+  function). Pins go on left, right, top or bottom in the order you list them, all on the 100 mil grid.
+  Footprint, Datasheet, Description, Manufacturer and MPN fields are filled.
 
 Supported packages:
 
@@ -35,15 +36,18 @@ Supported packages:
 | `molded` | SMA/SMB/SMC, SOD-123F, tantalum, molded inductors (inward L-bend leads) | molded body |
 | `gullwing` | SOIC, SOP/SSOP/TSSOP/MSOP, SOT-23/SC-70, QFP (2 or 4 sides), optional exposed pad | gull-wing, pitch >0.625 or <=0.625 |
 | `no_lead` | QFN, DFN/SON (2 or 4 sides), optional exposed pad | flat no-lead (toe fillet) |
+| `bga` | BGA, FBGA, CSP ball arrays on a full grid with depopulated balls | IPC-7352 ball land, NSMD |
 
-**Not supported:** BGA, through-hole, J-lead (PLCC/SOJ), pull-back QFN, SOT-223/DPAK tabs, castellated
-modules, multiple pads per pin and thermal vias. The tool rejects specs it cannot represent. Use
+**Not supported:** staggered or mixed-pitch BGAs, solder-mask-defined BGA lands, through-hole,
+J-lead (PLCC/SOJ), pull-back QFN, SOT-223/DPAK tabs, castellated modules, multiple pads per pin and
+thermal vias. The tool rejects specs it cannot represent. Use
 the manufacturer-land mode below or draw those parts by hand.
 
 ## IPC or the manufacturer's land?
 
 IPC-7351B computes the land from the **package** tolerances. It reproduces KiCad's official
-libraries (the unit tests check SOIC-8, TSSOP-20, LQFP-48, QFN-20, SOT-23-5, 0402, 0603 and 0805).
+libraries (the unit tests check SOIC-8, TSSOP-20, LQFP-48, QFN-20, SOT-23-5, 0402, 0603, 0805 and
+FCPBGA-780).
 
 Use the manufacturer's **recommended land pattern** instead when the datasheet gives one for a QFN
 or DFN thermal pad, for power packages, for fine-pitch parts under 0.5 mm, or for any part whose land
@@ -76,20 +80,29 @@ is part of its qualification (RF, sensors, crystals). Use the IPC calculation as
    nominal D2 x E2 if there is none. Use the datasheet's pin number for the pad (`21`, `EP`).
    The tool keeps 0.2 mm copper clearance between pads and the EP by moving the inner pad edges out,
    and notes the move in review.md.
-5. **Pins.** Transcribe the pin table separately from the land drawing. Include NC and the EP pin.
+5. **BGA.** Give `columns`, `rows`, `pitch_mm`, the ball diameter as min/nom/max and `standoff_mm`
+   (A1). Ball A1 is top-left in the board top view. Package drawings are usually **bottom views**,
+   with A1 shown top-right: keep the ball names as printed and do not mirror them, because the tool
+   places the grid itself. Rows skip I, O, Q, S, X and Z (JEDEC), and after Y come AA, AB and so on.
+   List missing balls in `omit_balls` as names or rectangles (`["A1", "D4:E5"]`). Land diameter is the
+   IPC-7352 ratio of the nominal ball (collapsible: -25/-20/-15 % for L/N/M). When the manufacturer
+   specifies the land, which is common for FPGAs (for example Xilinx UG1099, 0.4 mm NSMD for 0.8 mm
+   pitch), set `pad_diameter_mm`. For more than about 40 balls, split the symbol into units (power, banks,
+   configuration) with each pin's `unit`.
+6. **Pins.** Transcribe the pin table separately from the land drawing. Include NC and the EP pin.
    Choose electrical types from the documented function: `power_in` for supplies and ground, and
    `no_connect` only for pins documented as no-connect. The tool fails when pin numbers and pad
    numbers differ. Omit `pins` for passives and use KiCad's `Device:R/C/L` symbols instead.
-6. **Generate and look.** Run the command with a new output folder and `--preview`, then open the
+7. **Generate and look.** Run the command with a new output folder and `--preview`, then open the
    SVGs. Compare pad 1, the numbering direction, the row span and the EP against the drawing again.
-7. **Report** to the engineer: the source references, review.md's warnings and notes, and every
+8. **Report** to the engineer: the source references, review.md's warnings and notes, and every
    assumption (for example "EP land from figure 12, not the package drawing").
 
 ## Spec examples
 
 Ready-made: [SOIC-8](../examples/library/ipc-soic8.json), [QFN-20 with EP](../examples/library/ipc-qfn20.json),
 [SOT-23-5](../examples/library/ipc-sot23-5.json), [0603 resistor](../examples/library/ipc-r0603.json),
-[SMA diode](../examples/library/ipc-sma-diode.json). All parts are fictional and use JEDEC
+[SMA diode](../examples/library/ipc-sma-diode.json), [BGA-60, two symbol units](../examples/library/ipc-bga60.json). All parts are fictional and use JEDEC
 dimensions.
 
 ```json
@@ -107,8 +120,13 @@ dimensions.
 }
 ```
 
+BGA `ipc` object: required `family: "bga"`, `pitch_mm`, `columns`, `rows`, `body_x_mm`, `body_y_mm`,
+`height_mm`, `ball_diameter_mm`. Optional `density`, `pitch_y_mm`, `ball_type` (`collapsible`
+default, or `non_collapsible`), `pad_diameter_mm`, `omit_balls`, `standoff_mm`, `ipc_prefix`.
+
 Optional keys:
 - **Top level:** `datasheet`, `description`, `footprint_name`.
+- **In each pin:** `unit` (1, 2, ...; no gaps).
 - **In `ipc`:** `density` (default N), `pins_top_bottom`, `omit_positions`, `keep_position_numbers`,
   `exposed_pad` {`number`, `size_mm`, `paste_coverage`, `paste_grid`}, `ipc_prefix` (name prefix such as
   `CAPMP`), `polarized` (chip/molded: pin-1 marks and cathode band), `standoff_mm` and

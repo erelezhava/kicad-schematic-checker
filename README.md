@@ -63,7 +63,7 @@ python3 -m kicad_checker inventory-check ~/projects/board/board.kicad_pro --stoc
 
 | Command | Network | Purpose |
 | --- | --- | --- |
-| `generate-part SPEC.json --output DIR [--library NAME] [--preview]` | no | Symbol, IPC-7351B footprint (chip, molded, gull-wing, QFN/DFN) and simplified STEP model from datasheet package dimensions, or from a transcribed manufacturer land. See [guide](docs/15-generate-part.md). |
+| `generate-part SPEC.json --output DIR [--library NAME] [--preview]` | no | Symbol, IPC-7351B/7352 footprint (chip, molded, gull-wing, QFN/DFN, BGA) and simplified STEP model from datasheet package dimensions, or from a transcribed manufacturer land. See [guide](docs/15-generate-part.md). |
 | `run PROJECT [--checks …] [--offline] [-y]` | optional | All checks (schematic, DigiKey, JLCPCB rules + DRC, refplane, MCU pins vs CubeMX, datasheets) into `<project>_report_R<n>/` next to the `.kicad_pro`, with `summary.md` and full `run.log`. See [docs/13](docs/13-run-all.md) |
 | `extract PROJECT --output DIR` | no | Netlist, pins, fields and ERC via `kicad-cli`; identification and description audits |
 | `import-netlist NETLIST.xml --output DIR` | no | Same audits from an exported netlist (no ERC, no freshness check) |

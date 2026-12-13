@@ -1,9 +1,10 @@
-"""Simplified STEP (AP214) package models built from coloured axis-aligned boxes.
+"""Simplified STEP (AP214) package models built from coloured boxes and faceted balls.
 
 The model uses KiCad's 3D convention: millimetres, X right, Y up (board-top view), Z up from
 the board surface, origin at the footprint origin. Footprint Y points down, so it is negated.
 """
 import datetime
+import math
 
 BODY = (0.15, 0.15, 0.15)
 METAL = (0.82, 0.82, 0.78)
@@ -14,16 +15,23 @@ MARK = (0.85, 0.85, 0.85)
 class _Writer:
     def __init__(self):
         self.lines = []
+        self.cache = {}
 
     def add(self, text):
         self.lines.append(text)
         return len(self.lines)
 
+    def shared(self, text):
+        """Entities with identical text are written once (points, directions, styles)."""
+        if text not in self.cache:
+            self.cache[text] = self.add(text)
+        return self.cache[text]
+
     def point(self, x, y, z):
-        return self.add(f"CARTESIAN_POINT('',({_f(x)},{_f(y)},{_f(z)}))")
+        return self.shared(f"CARTESIAN_POINT('',({_f(x)},{_f(y)},{_f(z)}))")
 
     def direction(self, x, y, z):
-        return self.add(f"DIRECTION('',({_f(x)},{_f(y)},{_f(z)}))")
+        return self.shared(f"DIRECTION('',({_f(x)},{_f(y)},{_f(z)}))")
 
     def axis(self, origin, normal, ref):
         return self.add(f"AXIS2_PLACEMENT_3D('',#{self.point(*origin)},#{self.direction(*normal)},#{self.direction(*ref)})")
@@ -38,16 +46,15 @@ def _refs(items):
     return "(" + ",".join(f"#{i}" for i in items) + ")"
 
 
-# Box faces as corner indices, counter-clockwise seen from outside, with outward normal and in-plane reference.
-_FACES = [((0, 3, 2, 1), (0, 0, -1), (1, 0, 0)), ((4, 5, 6, 7), (0, 0, 1), (1, 0, 0)),
-          ((0, 1, 5, 4), (0, -1, 0), (1, 0, 0)), ((2, 3, 7, 6), (0, 1, 0), (-1, 0, 0)),
-          ((1, 2, 6, 5), (1, 0, 0), (0, 1, 0)), ((3, 0, 4, 7), (-1, 0, 0), (0, -1, 0))]
+def _unit(v):
+    length = math.sqrt(sum(c * c for c in v))
+    return [c / length for c in v], length
 
 
-def _box(w, lo, hi):
-    (x0, y0, z0), (x1, y1, z1) = lo, hi
-    corners = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
-               (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+def _prism(w, polygon, z0, z1):
+    """Solid extruded from a convex polygon given counter-clockwise in the XY plane (STEP coordinates)."""
+    n = len(polygon)
+    corners = [(x, y, z0) for x, y in polygon] + [(x, y, z1) for x, y in polygon]
     vertices = [w.add(f"VERTEX_POINT('',#{w.point(*c)})") for c in corners]
     edges = {}
 
@@ -56,19 +63,23 @@ def _box(w, lo, hi):
             return edges[(b, a)], ".F."
         if (a, b) not in edges:
             pa, pb = corners[a], corners[b]
-            d = [pb[i] - pa[i] for i in range(3)]
-            length = max(abs(c) for c in d)
-            unit = [c / length for c in d]
+            unit, length = _unit([pb[i] - pa[i] for i in range(3)])
             vector = w.add(f"VECTOR('',#{w.direction(*unit)},{_f(length)})")
             line = w.add(f"LINE('',#{w.point(*pa)},#{vector})")
             edges[(a, b)] = w.add(f"EDGE_CURVE('',#{vertices[a]},#{vertices[b]},#{line},.T.)")
         return edges[(a, b)], ".T."
 
+    # Loops run counter-clockwise seen from outside the solid.
+    loops = [(list(range(n - 1, -1, -1)), (0, 0, -1), (1, 0, 0)), (list(range(n, 2 * n)), (0, 0, 1), (1, 0, 0))]
+    for i in range(n):
+        j = (i + 1) % n
+        (dx, dy), _ = _unit([polygon[j][0] - polygon[i][0], polygon[j][1] - polygon[i][1]])
+        loops.append(([i, j, n + j, n + i], (dy, -dx, 0), (dx, dy, 0)))
     faces = []
-    for loop, normal, ref in _FACES:
+    for loop, normal, ref in loops:
         oriented = []
-        for k in range(4):
-            e, sense = edge(loop[k], loop[(k + 1) % 4])
+        for k in range(len(loop)):
+            e, sense = edge(loop[k], loop[(k + 1) % len(loop)])
             oriented.append(w.add(f"ORIENTED_EDGE('',*,*,#{e},{sense})"))
         edge_loop = w.add(f"EDGE_LOOP('',{_refs(oriented)})")
         bound = w.add(f"FACE_OUTER_BOUND('',#{edge_loop},.T.)")
@@ -78,8 +89,16 @@ def _box(w, lo, hi):
     return w.add(f"MANIFOLD_SOLID_BREP('',#{shell})")
 
 
+def ball(x, y, diameter, z0, z1, colour=METAL, sides=8):
+    """A faceted cylinder standing in for a solder ball, in footprint coordinates."""
+    r = diameter / 2 / math.cos(math.pi / sides)  # circumscribed so the flats match the diameter
+    polygon = [(x + r * math.cos(math.pi * (2 * k + 1) / sides), y + r * math.sin(math.pi * (2 * k + 1) / sides))
+               for k in range(sides)]
+    return ("prism", polygon, z0, z1, colour)
+
+
 def write_step(name, boxes):
-    """boxes: [((x0, y0, z0), (x1, y1, z1), (r, g, b)), ...] in footprint coordinates (Y down)."""
+    """boxes: ((x0, y0, z0), (x1, y1, z1), (r, g, b)) or ball(...) prisms, in footprint coordinates (Y down)."""
     w = _Writer()
     app = w.add("APPLICATION_CONTEXT('core data for automotive mechanical design processes')")
     w.add(f"APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{app})")
@@ -98,20 +117,30 @@ def write_step(name, boxes):
                 f"GLOBAL_UNIT_ASSIGNED_CONTEXT((#{mm},#{rad},#{sr})) REPRESENTATION_CONTEXT('Context #1','3D Context with UNIT and UNCERTAINTY'))")
     origin = w.axis((0, 0, 0), (0, 0, 1), (1, 0, 0))
     solids, styled = [], []
-    for lo, hi, colour in boxes:
-        lo, hi = (min(lo[0], hi[0]), min(-lo[1], -hi[1]), min(lo[2], hi[2])), \
-                 (max(lo[0], hi[0]), max(-lo[1], -hi[1]), max(lo[2], hi[2]))
-        if min(hi[i] - lo[i] for i in range(3)) < 1e-4:
+    for item in boxes:
+        if item[0] == "prism":
+            _, polygon, z0, z1, colour = item
+            # Footprint Y is down: mirroring in Y reverses the winding, so reverse the list.
+            polygon = [(x, -y) for x, y in reversed(polygon)]
+        else:
+            lo, hi, colour = item
+            x0, x1 = sorted((lo[0], hi[0]))
+            y0, y1 = sorted((-lo[1], -hi[1]))
+            z0, z1 = sorted((lo[2], hi[2]))
+            if min(x1 - x0, y1 - y0) < 1e-4:
+                continue
+            polygon = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        if z1 - z0 < 1e-4:
             continue
-        solid = _box(w, lo, hi)
+        solid = _prism(w, polygon, z0, z1)
         solids.append(solid)
-        rgb = w.add(f"COLOUR_RGB('',{_f(colour[0])},{_f(colour[1])},{_f(colour[2])})")
-        fill_colour = w.add(f"FILL_AREA_STYLE_COLOUR('',#{rgb})")
-        fill = w.add(f"FILL_AREA_STYLE('',(#{fill_colour}))")
-        fill_area = w.add(f"SURFACE_STYLE_FILL_AREA(#{fill})")
-        side = w.add(f"SURFACE_SIDE_STYLE('',(#{fill_area}))")
-        usage = w.add(f"SURFACE_STYLE_USAGE(.BOTH.,#{side})")
-        assignment = w.add(f"PRESENTATION_STYLE_ASSIGNMENT((#{usage}))")
+        rgb = w.shared(f"COLOUR_RGB('',{_f(colour[0])},{_f(colour[1])},{_f(colour[2])})")
+        fill_colour = w.shared(f"FILL_AREA_STYLE_COLOUR('',#{rgb})")
+        fill = w.shared(f"FILL_AREA_STYLE('',(#{fill_colour}))")
+        fill_area = w.shared(f"SURFACE_STYLE_FILL_AREA(#{fill})")
+        side = w.shared(f"SURFACE_SIDE_STYLE('',(#{fill_area}))")
+        usage = w.shared(f"SURFACE_STYLE_USAGE(.BOTH.,#{side})")
+        assignment = w.shared(f"PRESENTATION_STYLE_ASSIGNMENT((#{usage}))")
         styled.append(w.add(f"STYLED_ITEM('color',(#{assignment}),#{solid})"))
     rep = w.add(f"ADVANCED_BREP_SHAPE_REPRESENTATION('{name}',{_refs([origin, *solids])},#{ctx})")
     w.add(f"SHAPE_DEFINITION_REPRESENTATION(#{pds},#{rep})")
@@ -147,6 +176,14 @@ def package_boxes(land):
             band_x = -bx / 2 + 0.1 * bx
         if land.polarized:
             boxes.append(((band_x, -by / 2, h), (band_x + max(0.1, 0.15 * bx), by / 2, h + 0.01), MARK))
+        return boxes
+    if family == "bga":
+        standoff = min(m["standoff"], h / 2)
+        boxes.append(((-bx / 2, -by / 2, standoff), (bx / 2, by / 2, h), BODY))
+        boxes.extend(ball(x, y, m["ball"], 0, standoff) for x, y in land.leads)
+        dot = max(0.3, min(bx, by) * 0.06)
+        x0, y0 = -bx / 2 + dot, -by / 2 + dot
+        boxes.append(((x0, y0, h), (x0 + 2 * dot, y0 + 2 * dot, h + 0.01), MARK))
         return boxes
     standoff, w = m["standoff"], m["terminal_width"]
     boxes.append(((-bx / 2, -by / 2, standoff), (bx / 2, by / 2, h), BODY))

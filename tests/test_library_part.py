@@ -176,7 +176,7 @@ class IpcCalculationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Touching"):
             build(self.part(bad))
         for change, message in [({"body_x_mm": [4.1, 3.9]}, "min <= nominal <= max"),
-                                ({"family": "bga"}, "family"),
+                                ({"family": "lga"}, "family"),
                                 ({"lead_pitch": 0.5}, "unknown"),
                                 ({"omit_positions": [99]}, "omit_positions")]:
             with self.assertRaisesRegex(ValueError, message):
@@ -259,6 +259,72 @@ class IpcPartOutputTests(unittest.TestCase):
             self.assertIn("Draft library part written", stdout.getvalue())
             self.assertTrue((out / "Lib.pretty/QFN50P400X400X100-21N.kicad_mod").exists())
             self.assertTrue((out / "Lib.3dshapes/QFN50P400X400X100-21N.step").exists())
+
+
+# NXP FCPBGA-780 (98ASA00854D) as defined in the KiCad generator; pads from the KiCad 9.0 library.
+BGA780 = {"family": "bga", "pitch_mm": 0.8, "columns": 28, "rows": 28, "body_x_mm": 23, "body_y_mm": 23,
+          "height_mm": 2.46, "ball_diameter_mm": 0.45, "omit_balls": ["A1", "A28", "AH1", "AH28"]}
+
+
+class BgaTests(unittest.TestCase):
+    def test_fcpbga780_matches_kicad_library(self):
+        land, pads = pads_of(BGA780)
+        self.assertEqual(land.name, "BGA780C80P28X28_2300X2300X246N")
+        self.assertEqual(len(pads), 780)
+        self.assertEqual(pads["A2"], (-10.0, -10.8, 0.36, 0.36))
+        self.assertEqual(pads["AH27"], (10.0, 10.8, 0.36, 0.36))
+        self.assertNotIn("A1", pads)
+        self.assertEqual(land.courtyard, 1.0)
+
+    def test_row_names_skip_jedec_letters(self):
+        _, pads = pads_of({**BGA780, "omit_balls": []})
+        rows = sorted({re.match(r"[A-Z]+", n).group() for n in pads}, key=lambda r: (len(r), r))
+        self.assertEqual(rows[:20], list("ABCDEFGHJKLMNPRTUVWY"))
+        self.assertEqual(rows[20:], ["AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH"])
+
+    def test_density_ball_type_and_manufacturer_pad(self):
+        sizes = {d: pads_of({**BGA780, "density": d})[1]["A2"][2] for d in "LNM"}
+        self.assertEqual(sizes, {"L": 0.34, "N": 0.36, "M": 0.38})
+        self.assertEqual(pads_of({**BGA780, "ball_type": "non_collapsible"})[1]["A2"][2], 0.5)
+        land, pads = pads_of({**BGA780, "pad_diameter_mm": 0.4})
+        self.assertEqual(pads["A2"][2], 0.4)
+        self.assertTrue(land.notes)
+
+    def test_omit_ranges_and_bad_names(self):
+        land, pads = pads_of({**BGA780, "rows": 8, "columns": 8, "body_x_mm": 7, "body_y_mm": 7,
+                              "omit_balls": ["D4:E5", "H8"]})
+        self.assertEqual(len(pads), 59)
+        self.assertNotIn("E4", pads)
+        self.assertTrue(land.name.startswith("BGA59C80P8X8_"))
+        for omit in (["I1"], ["A29"], ["J1"]):
+            with self.assertRaisesRegex(ValueError, "omit_balls"):
+                calculate({**BGA780, "rows": 8, "columns": 8, "body_x_mm": 7, "body_y_mm": 7, "omit_balls": omit}, "U")
+        with self.assertRaisesRegex(ValueError, "does not fit"):
+            calculate({**BGA780, "body_x_mm": 20}, "U")
+
+    def test_bga_footprint_symbol_and_model(self):
+        spec = json.loads((EXAMPLES / "ipc-bga60.json").read_text())
+        files, _, _ = build(spec)
+        fp = files["DemoBgaFpga.pretty/BGA60C80P8X8_700X700X140N.kicad_mod"]
+        self.assertIn('(pad "A1" smd circle (at -2.8 -2.8) (size 0.32 0.32) (property pad_prop_bga)', fp)
+        marker = re.search(r'\(fp_poly \(pts \(xy ([-\d.]+) ([-\d.]+)\)', fp)
+        self.assertLess(float(marker.group(1)), -3.5)  # outside the 7 mm body, at the A1 corner
+        self.assertLess(float(marker.group(2)), -3.5)
+        sym = files["DemoBgaFpga.kicad_sym"]
+        self.assertIn('(symbol "DemoBgaFpga_1_1"', sym)
+        self.assertIn('(symbol "DemoBgaFpga_2_1"', sym)
+        step = files["DemoBgaFpga.3dshapes/BGA60C80P8X8_700X700X140N.step"]
+        self.assertEqual(step.count("MANIFOLD_SOLID_BREP"), 62)  # body, 60 balls, pin-1 mark
+        self.assertEqual(step.count("ADVANCED_FACE"), 2 * 6 + 60 * 10)
+        self.assertIn("IPC-7352 ball land", files["review.md"])
+
+    def test_symbol_units_must_be_contiguous(self):
+        spec = json.loads((EXAMPLES / "ipc-bga60.json").read_text())
+        for p in spec["pins"]:
+            if p["unit"] == 2:
+                p["unit"] = 3
+        with self.assertRaisesRegex(ValueError, "units"):
+            build(spec)
 
 
 if __name__ == "__main__":

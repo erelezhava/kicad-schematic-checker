@@ -9,6 +9,7 @@ KiCad footprint generator (kilibs/config/ipc_configs), so nominal-density result
 match the official KiCad libraries for the same package dimensions.
 """
 import math
+import re
 from dataclasses import dataclass, field
 
 FABRICATION_TOL = 0.1   # F
@@ -34,6 +35,13 @@ TABLES = {
     "molded": dict(toe=(0.2, 0.5, 0.8), heel=(0.07, 0.15, 0.25), side=(-0.1, -0.05, 0.01),
                    courtyard=(0.1, 0.25, 0.5), round=0.05, ref="IPC-7351B molded body, inward L-bend"),
 }
+
+# IPC-7352 table 3-11: land diameter = nominal ball diameter * (1 + ratio), per density (L, N, M).
+BGA_RATIO = {"collapsible": (-0.25, -0.20, -0.15), "non_collapsible": (0.05, 0.10, 0.15)}
+BGA_COURTYARD = (0.5, 1.0, 2.0)
+# JEDEC JESD95-1 ball rows: I, O, Q, S, X and Z are never used.
+ROW_LETTERS = "ABCDEFGHJKLMNPRTUVWY"
+ROW_NAMES = list(ROW_LETTERS) + [a + b for a in ROW_LETTERS for b in ROW_LETTERS]
 
 CHIP_PREFIX = {"R": "RESC", "C": "CAPC", "L": "INDC", "FB": "INDC", "D": "DIOC", "LED": "LEDC", "F": "FUSC"}
 MOLDED_PREFIX = {"C": "CAPMP", "D": "DIOM", "L": "INDM", "R": "RESM", "F": "FUSM"}
@@ -155,13 +163,15 @@ def _count(value, label, minimum=0):
 
 def calculate(ipc, reference):
     """Land pattern for one spec["ipc"] object. Raises ValueError on inconsistent input."""
-    if not isinstance(ipc, dict) or ipc.get("family") not in ("chip", "molded", "gullwing", "no_lead"):
-        raise ValueError("ipc.family must be chip, molded, gullwing or no_lead")
+    if not isinstance(ipc, dict) or ipc.get("family") not in ("chip", "molded", "gullwing", "no_lead", "bga"):
+        raise ValueError("ipc.family must be chip, molded, gullwing, no_lead or bga")
     density = ipc.get("density", "N")
     if density not in DENSITIES:
         raise ValueError("ipc.density must be L (least), N (nominal) or M (most)")
     if ipc["family"] in ("chip", "molded"):
         return _two_terminal(ipc, reference, density)
+    if ipc["family"] == "bga":
+        return _bga(ipc, density)
     return _rows(ipc, density)
 
 
@@ -357,3 +367,79 @@ def _exposed_pad(ep, size):
             y = round(-size[1] / 2 + cells[1] * (j + 0.5), 6)
             pads.append(Pad("", x, y, window[0], window[1], kind="paste"))
     return pads
+
+
+def _ball_names(spec, cols, rows):
+    """Expand omit_balls entries: ball names (A1) or inclusive rectangles (C3:H8)."""
+    if not isinstance(spec, list):
+        raise ValueError("omit_balls: expected a list such as [\"A1\", \"C3:H8\"]")
+    row_index = {name: i for i, name in enumerate(ROW_NAMES[:rows])}
+
+    def parse(name):
+        m = re.fullmatch(r"([A-Z]{1,2})(\d{1,3})", name) if isinstance(name, str) else None
+        if not m or m.group(1) not in row_index or not 1 <= int(m.group(2)) <= cols:
+            raise ValueError(f"omit_balls: {name!r} is not a ball of a {rows}-row x {cols}-column array")
+        return row_index[m.group(1)], int(m.group(2))
+
+    out = set()
+    for entry in spec:
+        if isinstance(entry, str) and ":" in entry:
+            (r0, c0), (r1, c1) = (parse(part) for part in entry.split(":", 1))
+            out |= {(r, c) for r in range(min(r0, r1), max(r0, r1) + 1) for c in range(min(c0, c1), max(c0, c1) + 1)}
+        else:
+            out.add(parse(entry))
+    return out
+
+
+def _bga(ipc, density):
+    _fields(ipc, "family pitch_mm columns rows body_x_mm body_y_mm height_mm ball_diameter_mm",
+            "density pitch_y_mm ball_type pad_diameter_mm omit_balls ipc_prefix standoff_mm", "ipc")
+    cols = _count(ipc["columns"], "columns", 1)
+    rows = _count(ipc["rows"], "rows", 1)
+    if rows > len(ROW_NAMES):
+        raise ValueError("rows: too many rows for JEDEC ball names")
+    pitch_x = ipc["pitch_mm"]
+    pitch_y = ipc.get("pitch_y_mm", pitch_x)
+    for value, label in ((pitch_x, "pitch_mm"), (pitch_y, "pitch_y_mm")):
+        if type(value) not in (int, float) or not 0.2 <= value <= 3:
+            raise ValueError(f"{label}: expected 0.2 to 3")
+    body_x = Dim.parse(ipc["body_x_mm"], "body_x_mm")
+    body_y = Dim.parse(ipc["body_y_mm"], "body_y_mm")
+    height = Dim.parse(ipc["height_mm"], "height_mm")
+    ball = Dim.parse(ipc["ball_diameter_mm"], "ball_diameter_mm")
+    if (cols - 1) * pitch_x + ball.nom > body_x.hi or (rows - 1) * pitch_y + ball.nom > body_y.hi:
+        raise ValueError("The ball array does not fit inside the body")
+    ball_type = ipc.get("ball_type", "collapsible")
+    if ball_type not in BGA_RATIO:
+        raise ValueError("ball_type must be collapsible or non_collapsible")
+    i = DENSITIES[density]
+    notes = []
+    if "pad_diameter_mm" in ipc:
+        pad = ipc["pad_diameter_mm"]
+        if type(pad) not in (int, float) or not 0.1 <= pad < min(pitch_x, pitch_y):
+            raise ValueError("pad_diameter_mm: expected 0.1 mm up to the pitch")
+        notes.append(f"Land diameter {pad} mm from the manufacturer, not the IPC-7352 ratio.")
+    else:
+        pad = snap(ball.nom * (1 + BGA_RATIO[ball_type][i]), 0.01)
+    omit = _ball_names(ipc.get("omit_balls", []), cols, rows)
+    pads, leads = [], []
+    for r in range(rows):
+        y = round((r - (rows - 1) / 2) * pitch_y, 6)
+        for c in range(1, cols + 1):
+            if (r, c) in omit:
+                continue
+            x = round((c - 1 - (cols - 1) / 2) * pitch_x, 6)
+            pads.append(Pad(f"{ROW_NAMES[r]}{c}", x, y, pad, pad, kind="ball"))
+            leads.append((x, y))
+    if not pads:
+        raise ValueError("omit_balls removes every ball")
+    collapse = "C" if ball_type == "collapsible" else "N"
+    prefix = ipc.get("ipc_prefix") or "BGA"
+    name = (f"{prefix}{len(pads)}{collapse}{_code(pitch_x)}P{cols}X{rows}_"
+            f"{_code(body_x.nom)}X{_code(body_y.nom)}X{_code(height.hi)}{density}")
+    row = {"axis": f"{cols} x {rows} balls", "ball": ball, "ball_type": ball_type, "ratio": BGA_RATIO[ball_type][i],
+           "pad": pad, "omitted": len(omit)}
+    model = {"family": "bga", "body": (body_x.nom, body_y.nom), "height": height.hi, "ball": ball.nom,
+             "standoff": _optional_mm(ipc, "standoff_mm", round(0.6 * ball.nom, 3))}
+    return Land(name, pads, (body_x.nom, body_y.nom), height.hi, BGA_COURTYARD[i], True,
+                rows=[row], notes=notes, leads=leads, model=model)

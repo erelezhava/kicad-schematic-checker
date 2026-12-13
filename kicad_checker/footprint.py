@@ -67,11 +67,24 @@ def _pin1_marker(pad, keepouts):
         s = -1 if pad.y < 0 else 1
         tip_y = pad.y + s * (pad.h / 2 + gap)
         points = [(pad.x, tip_y), (pad.x - half, tip_y + s * depth), (pad.x + half, tip_y + s * depth)]
+    return points if _clear(points, keepouts) else None
+
+
+def _corner_marker(sx, sy):
+    """Filled triangle outside the top-left silkscreen corner, pointing at it (45 degrees)."""
+    gap, depth, half = SILK_W + 0.05, 0.4, 0.25
+    tip = (-sx - gap, -sy - gap)
+    base = (tip[0] - depth / math.sqrt(2), tip[1] - depth / math.sqrt(2))
+    dx = half / math.sqrt(2)
+    return [tip, (base[0] + dx, base[1] - dx), (base[0] - dx, base[1] + dx)]
+
+
+def _clear(points, keepouts):
     xs, ys = [p[0] for p in points], [p[1] for p in points]
     for x0, y0, x1, y1 in keepouts:
         if min(xs) < x1 and max(xs) > x0 and min(ys) < y1 and max(ys) > y0:
-            return None
-    return points
+            return False
+    return True
 
 
 def render(name, pads, body, courtyard_excess, pin1, descr, tags, model_path=None, rect_pads=False):
@@ -112,8 +125,11 @@ def render(name, pads, body, courtyard_excess, pin1, descr, tags, model_path=Non
         out.extend(_line(a, b, SILK_W, "F.SilkS") for a, b in _clip(edge, keepouts))
     marker = None
     if pin1:
-        first = next((p for p in copper if p.number == "1"), None)
+        first = next((p for p in copper if p.number in ("1", "A1")), None)
         marker = first and _pin1_marker(first, keepouts)
+        if not marker or any(abs(x) < bx / 2 and abs(y) < by / 2 for x, y in marker):
+            corner = _corner_marker(sx, sy)
+            marker = corner if _clear(corner, keepouts) else None
         if marker:
             out.append(_poly(marker, "F.SilkS"))
 
@@ -128,6 +144,9 @@ def render(name, pads, body, courtyard_excess, pin1, descr, tags, model_path=Non
         if p.kind == "ep":
             out.append(f' (pad {quote(p.number)} smd rect {at} {size_} (property pad_prop_heatsink)'
                        ' (layers "F.Cu" "F.Mask") (zone_connect 2))')
+        elif p.kind == "ball":
+            out.append(f' (pad {quote(p.number)} smd circle {at} {size_} (property pad_prop_bga)'
+                       ' (layers "F.Cu" "F.Paste" "F.Mask"))')
         elif p.kind == "paste":
             out.append(f' (pad "" smd roundrect {at} {size_} (layers "F.Paste") (roundrect_rratio {_rratio(p.w, p.h)}))')
         elif rect_pads:
@@ -138,5 +157,5 @@ def render(name, pads, body, courtyard_excess, pin1, descr, tags, model_path=Non
     if model_path:
         out.append(f' (model {quote(model_path)} (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))')
     out.append(')')
-    notes = [] if not pin1 or marker else ["No room for a silkscreen pin-1 marker beside pad 1; mark pin 1 by hand."]
+    notes = [] if not pin1 or marker else ["No room for a silkscreen pin-1 marker; mark pin 1 by hand."]
     return "\n".join(out) + "\n", (cx0, cy0, cx1, cy1), notes

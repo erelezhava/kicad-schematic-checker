@@ -63,14 +63,19 @@ def unique_keys(items):
 def check_pins(pins):
     pin_ids = set()
     for p in pins:
-        fields(p, "number name type side")
+        fields(p, "number name type side", "unit")
         num = identifier(p["number"])
         string(p["name"])
         if num in pin_ids or p["side"] not in SIDES:
             raise ValueError(f"Duplicate pin or invalid side at {num}")
         if p["type"] not in PIN_TYPES:
             raise ValueError(f"Unknown electrical type at {num}")
+        if type(p.get("unit", 1)) is not int or not 1 <= p.get("unit", 1) <= 64:
+            raise ValueError(f"unit at {num}: expected a whole number from 1 to 64")
         pin_ids.add(num)
+    units = sorted({p.get("unit", 1) for p in pins})
+    if units != list(range(1, len(units) + 1)):
+        raise ValueError(f"Symbol units must be numbered 1..n without gaps, got {units}")
     return pin_ids
 
 
@@ -97,8 +102,8 @@ def check_copper(pads):
             "Check the solder-mask web with your fabricator."]
 
 
-def render_symbol(s, name, footprint_ref):
-    pins = s["pins"]
+def _unit_graphics(name, unit, pins, font):
+    """Rectangle and pins of one symbol unit; returns its lines and the rectangle's top edge."""
     by_side = {side: [p for p in pins if p["side"] == side] for side in SIDES}
     lr = by_side["left"] + by_side["right"]
     longest = max([len(p["name"]) for p in lr] + [0])
@@ -112,19 +117,9 @@ def render_symbol(s, name, footprint_ref):
     top = 2.54 + vertical_room("top")
     rows = max(len(by_side["left"]), len(by_side["right"]), 1)
     bottom = -2.54 * rows - vertical_room("bottom")
-    font = '(effects (font (size 1.27 1.27)))'
-    hidden = '(effects (font (size 1.27 1.27)) (hide yes))'
-    sym = ['(kicad_symbol_lib (version 20231120) (generator "kicad_checker") (generator_version "1")',
-           f' (symbol {json.dumps(name)} (in_bom yes) (on_board yes)']
-    label_y = top + (2.54 if by_side["top"] else 0)
-    props = [("Reference", s["reference"], font), ("Value", s["mpn"], font), ("Footprint", footprint_ref, hidden),
-             ("Datasheet", s.get("datasheet", "~"), hidden), ("Description", s.get("description", s["package"]), hidden),
-             ("Manufacturer", s["manufacturer"], hidden), ("MPN", s["mpn"], hidden)]
-    for i, (key, value, effect) in enumerate(props):
-        y = label_y + (2 - i) * 2.54 if i < 2 else label_y
-        sym.append(f'  (property "{key}" {string(value)} (at 0 {fmt(y)} 0) {effect})')
-    sym.extend([f'  (symbol {json.dumps(name + "_0_1")} (rectangle (start {fmt(-half)} {fmt(top)}) (end {fmt(half)} {fmt(bottom)})',
-                '    (stroke (width 0.254) (type default)) (fill (type background))))', f'  (symbol {json.dumps(name + "_1_1")}'])
+    lines = [f'  (symbol {json.dumps(f"{name}_{unit}_1")}',
+             f'   (rectangle (start {fmt(-half)} {fmt(top)}) (end {fmt(half)} {fmt(bottom)})'
+             ' (stroke (width 0.254) (type default)) (fill (type background)))']
     counters = dict.fromkeys(SIDES, 0)
     for p in pins:
         side = p["side"]
@@ -135,9 +130,33 @@ def render_symbol(s, name, footprint_ref):
         else:
             x = (k - len(by_side[side]) // 2) * 2.54
             y, angle = (top + 2.54, 270) if side == "top" else (bottom - 2.54, 90)
-        sym.append(f'   (pin {p["type"]} line (at {fmt(x)} {fmt(y)} {angle}) (length 2.54)'
-                   f' (name {string(p["name"])} {font}) (number {string(p["number"])} {font}))')
-    sym.append('  )))')
+        lines.append(f'   (pin {p["type"]} line (at {fmt(x)} {fmt(y)} {angle}) (length 2.54)'
+                     f' (name {string(p["name"])} {font}) (number {string(p["number"])} {font}))')
+    lines.append('  )')
+    return lines, top + (2.54 if by_side["top"] else 0)
+
+
+def render_symbol(s, name, footprint_ref):
+    font = '(effects (font (size 1.27 1.27)))'
+    hidden = '(effects (font (size 1.27 1.27)) (hide yes))'
+    units = {}
+    for p in s["pins"]:
+        units.setdefault(p.get("unit", 1), []).append(p)
+    graphics, label_y = [], 0
+    for unit in sorted(units):
+        lines, top = _unit_graphics(name, unit, units[unit], font)
+        graphics += lines
+        label_y = max(label_y, top)  # fields are shared: keep them above the tallest unit
+    sym = ['(kicad_symbol_lib (version 20231120) (generator "kicad_checker") (generator_version "1")',
+           f' (symbol {json.dumps(name)} (in_bom yes) (on_board yes)']
+    props = [("Reference", s["reference"], font), ("Value", s["mpn"], font), ("Footprint", footprint_ref, hidden),
+             ("Datasheet", s.get("datasheet", "~"), hidden), ("Description", s.get("description", s["package"]), hidden),
+             ("Manufacturer", s["manufacturer"], hidden), ("MPN", s["mpn"], hidden)]
+    for i, (key, value, effect) in enumerate(props):
+        y = label_y + (2 - i) * 2.54 if i < 2 else label_y
+        sym.append(f'  (property "{key}" {string(value)} (at 0 {fmt(y)} 0) {effect})')
+    sym += graphics
+    sym.append(' ))')
     return "\n".join(sym) + "\n"
 
 
@@ -235,7 +254,16 @@ def _review(s, library, fp_name, pads, rows, courtyard_box, notes, warnings, mod
              f"- Land source: {s['land_source']}"]
     if "pin_source" in s:
         lines.append(f"- Pin source: {s['pin_source']}")
-    if rows:
+    if rows and "ball" in rows[0]:
+        r = rows[0]
+        lines += ["", "## IPC-7352 ball land", "",
+                  "| Array | Ball diameter | Ball type | Land = ball nominal x (1 + ratio) | Land | Omitted balls |",
+                  "| --- | --- | --- | --- | --- | --- |",
+                  f"| {r['axis']} | {_dim(r['ball'])} (nominal {fmt(r['ball'].nom)}) | {r['ball_type']} | "
+                  f"{r['ratio']:+.2f} | {fmt(r['pad'])} | {r['omitted']} |", "",
+                  "Pads are non-solder-mask-defined (NSMD): the board's mask expansion applies. "
+                  "Ball A1 is top-left in the board top view; datasheet bottom views show it top-right."]
+    elif rows:
         lines += ["", "## IPC-7351B calculation", "",
                   f"F (fabrication) = {ipc7351.FABRICATION_TOL} mm, P (placement) = {ipc7351.PLACEMENT_TOL} mm. "
                   "Z = outer land edge to edge, G = inner, X = land width.", "",
@@ -246,11 +274,11 @@ def _review(s, library, fp_name, pads, rows, courtyard_box, notes, warnings, mod
                          f"{r['toe']}/{r['heel']}/{r['side']} | {fmt(r['Z'])} ({r['Z_raw']:.3f}) | "
                          f"{fmt(r['G'])} ({r['G_raw']:.3f}) | {fmt(r['X'])} ({r['X_raw']:.3f}) | {r['table']['ref']} |")
     copper = [p for p in pads if p.kind != "paste"]
-    sizes = sorted({(p.w, p.h) for p in copper if p.kind == "smd"})
+    sizes = sorted({(p.w, p.h) for p in copper if p.kind in ("smd", "ball")})
     lines += ["", "## Result", "",
               f"- {len(copper)} copper pads; terminal land sizes {', '.join(f'{fmt(w)} x {fmt(h)}' for w, h in sizes)} mm",
-              "- Pad 1 at ({}, {})".format(*next((fmt(p.x), fmt(p.y)) for p in copper if p.number == "1"))
-              if any(p.number == "1" for p in copper) else "- No pad numbered 1",
+              next((f"- Pad {p.number} at ({fmt(p.x)}, {fmt(p.y)})" for p in copper if p.number in ("1", "A1")),
+                   "- No pad numbered 1 or A1"),
               "- Courtyard {} x {} mm".format(fmt(courtyard_box[2] - courtyard_box[0]), fmt(courtyard_box[3] - courtyard_box[1]))]
     for p in copper:
         if p.kind == "ep":

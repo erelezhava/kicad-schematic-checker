@@ -1,0 +1,464 @@
+{
+  "id": "DemoBgaFpga",
+  "manufacturer": "Fictional",
+  "mpn": "DEMO-FPGA-BG60",
+  "reference": "U",
+  "package": "LFBGA-60, 7 x 7 mm, 8 x 8 array, P0.8 mm, centre 2 x 2 depopulated",
+  "description": "Synthetic FPGA, unit 1 I/O, unit 2 power",
+  "pin_source": "Synthetic example, ball map table 4",
+  "land_source": "IPC-7352 ball land from package drawing, ball diameter 0.4 mm nominal",
+  "view": "board_top",
+  "pins": [
+    {
+      "number": "A1",
+      "name": "VCC",
+      "type": "power_in",
+      "side": "top",
+      "unit": 2
+    },
+    {
+      "number": "A2",
+      "name": "IO_A2",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "A3",
+      "name": "IO_A3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "A4",
+      "name": "IO_A4",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "A5",
+      "name": "IO_A5",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "A6",
+      "name": "IO_A6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "A7",
+      "name": "IO_A7",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "A8",
+      "name": "GND",
+      "type": "power_in",
+      "side": "bottom",
+      "unit": 2
+    },
+    {
+      "number": "B1",
+      "name": "IO_B1",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "B2",
+      "name": "VCC",
+      "type": "power_in",
+      "side": "top",
+      "unit": 2
+    },
+    {
+      "number": "B3",
+      "name": "IO_B3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "B4",
+      "name": "IO_B4",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "B5",
+      "name": "IO_B5",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "B6",
+      "name": "IO_B6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "B7",
+      "name": "GND",
+      "type": "power_in",
+      "side": "bottom",
+      "unit": 2
+    },
+    {
+      "number": "B8",
+      "name": "IO_B8",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "C1",
+      "name": "IO_C1",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "C2",
+      "name": "IO_C2",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "C3",
+      "name": "IO_C3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "C4",
+      "name": "IO_C4",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "C5",
+      "name": "IO_C5",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "C6",
+      "name": "IO_C6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "C7",
+      "name": "IO_C7",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "C8",
+      "name": "IO_C8",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "D1",
+      "name": "IO_D1",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "D2",
+      "name": "IO_D2",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "D3",
+      "name": "IO_D3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "D6",
+      "name": "IO_D6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "D7",
+      "name": "IO_D7",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "D8",
+      "name": "IO_D8",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "E1",
+      "name": "IO_E1",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "E2",
+      "name": "IO_E2",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "E3",
+      "name": "IO_E3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "E6",
+      "name": "IO_E6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "E7",
+      "name": "IO_E7",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "E8",
+      "name": "IO_E8",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "F1",
+      "name": "IO_F1",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "F2",
+      "name": "IO_F2",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "F3",
+      "name": "IO_F3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "F4",
+      "name": "IO_F4",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "F5",
+      "name": "IO_F5",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "F6",
+      "name": "IO_F6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "F7",
+      "name": "IO_F7",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "F8",
+      "name": "IO_F8",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "G1",
+      "name": "IO_G1",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "G2",
+      "name": "GND",
+      "type": "power_in",
+      "side": "bottom",
+      "unit": 2
+    },
+    {
+      "number": "G3",
+      "name": "IO_G3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "G4",
+      "name": "IO_G4",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "G5",
+      "name": "IO_G5",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "G6",
+      "name": "IO_G6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "G7",
+      "name": "VCC",
+      "type": "power_in",
+      "side": "top",
+      "unit": 2
+    },
+    {
+      "number": "G8",
+      "name": "IO_G8",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "H1",
+      "name": "GND",
+      "type": "power_in",
+      "side": "bottom",
+      "unit": 2
+    },
+    {
+      "number": "H2",
+      "name": "IO_H2",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "H3",
+      "name": "IO_H3",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "H4",
+      "name": "IO_H4",
+      "type": "bidirectional",
+      "side": "left",
+      "unit": 1
+    },
+    {
+      "number": "H5",
+      "name": "IO_H5",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "H6",
+      "name": "IO_H6",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "H7",
+      "name": "IO_H7",
+      "type": "bidirectional",
+      "side": "right",
+      "unit": 1
+    },
+    {
+      "number": "H8",
+      "name": "VCC",
+      "type": "power_in",
+      "side": "top",
+      "unit": 2
+    }
+  ],
+  "ipc": {
+    "family": "bga",
+    "density": "N",
+    "pitch_mm": 0.8,
+    "columns": 8,
+    "rows": 8,
+    "body_x_mm": [
+      6.9,
+      7.0,
+      7.1
+    ],
+    "body_y_mm": [
+      6.9,
+      7.0,
+      7.1
+    ],
+    "height_mm": [
+      1.2,
+      1.4
+    ],
+    "ball_diameter_mm": [
+      0.35,
+      0.4,
+      0.45
+    ],
+    "ball_type": "collapsible",
+    "standoff_mm": 0.3,
+    "omit_balls": [
+      "D4:E5"
+    ]
+  }
+}

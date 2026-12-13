@@ -12,6 +12,8 @@ docs/15-generate-part.md exactly; it defines the spec, the orientation and what 
 2. Read the pin table and the package dimension table yourself. Transcribe min/max values in mm with
    page and figure references in `pin_source` and `land_source`. Never guess a dimension: a missing
    value is a question for the user.
+   For BGAs, keep ball names as printed (drawings are usually bottom views; never mirror names),
+   and split large symbols into units by bank and power.
 3. Choose the land source. Use IPC (`ipc` object) by default. Use the manufacturer-land mode when the
    datasheet's recommended land matters (thermal pad, power or fine-pitch parts) and say why.
 4. Write the spec to `runs/<part>/spec.json` and run
