@@ -17,7 +17,7 @@ PIN_TYPES = ("input", "output", "bidirectional", "tri_state", "passive", "power_
              "open_collector", "open_emitter", "no_connect", "unspecified")
 SIDES = ("left", "right", "top", "bottom")
 COMMON = "id manufacturer mpn reference package land_source view"
-OPTIONAL = "datasheet description footprint_name"
+OPTIONAL = "datasheet description footprint_name stack_power_pins"
 
 
 def fields(obj, required, optional=""):
@@ -102,12 +102,28 @@ def check_copper(pads):
             "Check the solder-mask web with your fabricator."]
 
 
-def _unit_graphics(name, unit, pins, font):
+def _slots(pins, stack):
+    """Pin positions per side. With stack, repeated power_in names on one side share the first pin's place."""
+    slots, first = [], {}
+    count = dict.fromkeys(SIDES, 0)
+    for p in pins:
+        key = (p["side"], p["name"])
+        if stack and p["type"] == "power_in" and key in first:
+            slots.append((first[key], True))
+            continue
+        first[key] = count[p["side"]]
+        slots.append((count[p["side"]], False))
+        count[p["side"]] += 1
+    return slots, count
+
+
+def _unit_graphics(name, unit, pins, font, stack=False):
     """Rectangle and pins of one symbol unit; returns its lines and the rectangle's top edge."""
+    slots, count = _slots(pins, stack)
     by_side = {side: [p for p in pins if p["side"] == side] for side in SIDES}
     lr = by_side["left"] + by_side["right"]
     longest = max([len(p["name"]) for p in lr] + [0])
-    n_tb = max(len(by_side["top"]), len(by_side["bottom"]))
+    n_tb = max(count["top"], count["bottom"])
     half = max(5.08, math.ceil((longest + 2) * 1.27 / 2.54) * 2.54, (n_tb // 2 + 1) * 2.54)
 
     def vertical_room(side):
@@ -115,22 +131,21 @@ def _unit_graphics(name, unit, pins, font):
         return math.ceil((max(names) + 1) * 1.27 / 2.54) * 2.54 if names else 0
 
     top = 2.54 + vertical_room("top")
-    rows = max(len(by_side["left"]), len(by_side["right"]), 1)
+    rows = max(count["left"], count["right"], 1)
     bottom = -2.54 * rows - vertical_room("bottom")
     lines = [f'  (symbol {json.dumps(f"{name}_{unit}_1")}',
              f'   (rectangle (start {fmt(-half)} {fmt(top)}) (end {fmt(half)} {fmt(bottom)})'
              ' (stroke (width 0.254) (type default)) (fill (type background)))']
-    counters = dict.fromkeys(SIDES, 0)
-    for p in pins:
+    for p, (k, stacked) in zip(pins, slots):
         side = p["side"]
-        k = counters[side]
-        counters[side] += 1
         if side in ("left", "right"):
             x, y, angle = (-half - 2.54, -2.54 * k, 0) if side == "left" else (half + 2.54, -2.54 * k, 180)
         else:
-            x = (k - len(by_side[side]) // 2) * 2.54
+            x = (k - count[side] // 2) * 2.54
             y, angle = (top + 2.54, 270) if side == "top" else (bottom - 2.54, 90)
-        lines.append(f'   (pin {p["type"]} line (at {fmt(x)} {fmt(y)} {angle}) (length 2.54)'
+        # KLC stacking: one visible power input, the rest passive and hidden at the same point.
+        kind, hide = ("passive", " hide") if stacked else (p["type"], "")
+        lines.append(f'   (pin {kind} line (at {fmt(x)} {fmt(y)} {angle}) (length 2.54){hide}'
                      f' (name {string(p["name"])} {font}) (number {string(p["number"])} {font}))')
     lines.append('  )')
     return lines, top + (2.54 if by_side["top"] else 0)
@@ -144,7 +159,7 @@ def render_symbol(s, name, footprint_ref):
         units.setdefault(p.get("unit", 1), []).append(p)
     graphics, label_y = [], 0
     for unit in sorted(units):
-        lines, top = _unit_graphics(name, unit, units[unit], font)
+        lines, top = _unit_graphics(name, unit, units[unit], font, s.get("stack_power_pins") is True)
         graphics += lines
         label_y = max(label_y, top)  # fields are shared: keep them above the tallest unit
     sym = ['(kicad_symbol_lib (version 20231120) (generator "kicad_checker") (generator_version "1")',
@@ -191,6 +206,8 @@ def build(s, library=None, model_dir=None):
     for key in ("manufacturer", "mpn", "package", "land_source", "pin_source", "datasheet", "description"):
         if key in s:
             string(s[key])
+    if not isinstance(s.get("stack_power_pins", False), bool):
+        raise ValueError("stack_power_pins: expected true or false")
     if s["view"] != "board_top" or not isinstance(s["reference"], str) or not re.fullmatch("[A-Z]+", s["reference"]):
         raise ValueError("Expected board_top view and a reference prefix such as U or J")
     if "pins" in s and (not isinstance(s["pins"], list) or not s["pins"]):

@@ -125,7 +125,9 @@ BGA `ipc` object: required `family: "bga"`, `pitch_mm`, `columns`, `rows`, `body
 default, or `non_collapsible`), `pad_diameter_mm`, `omit_balls`, `standoff_mm`, `ipc_prefix`.
 
 Optional keys:
-- **Top level:** `datasheet`, `description`, `footprint_name`.
+- **Top level:** `datasheet`, `description`, `footprint_name`, `stack_power_pins` (true: power inputs with
+  the same name on one side of a unit share one place, the first visible and the rest hidden passive,
+  as KiCad's library convention asks).
 - **In each pin:** `unit` (1, 2, ...; no gaps).
 - **In `ipc`:** `density` (default N), `pins_top_bottom`, `omit_positions`, `keep_position_numbers`,
   `exposed_pad` {`number`, `size_mm`, `paste_coverage`, `paste_grid`}, `ipc_prefix` (name prefix such as
@@ -134,6 +136,49 @@ Optional keys:
 
 Density: **N** for most boards, **L** for dense layouts with a capable assembler, **M** for hand
 soldering, wave soldering or high reliability.
+
+## FPGA and large pin tables: import-pinout
+
+Typing 300+ balls by hand is where symbol errors come from. `import-pinout` reads the vendor's
+machine-readable pin table and writes the `pins` of a spec, grouped into symbol units:
+
+| Vendor file | Where to get it | `--package` |
+| --- | --- | --- |
+| AMD/Xilinx package file, `<device><package>pkg.txt` (7-series, Spartan-6, UltraScale, UltraScale+) | AMD "Package Pinout Files" page for the family | not needed (one package per file) |
+| Intel/Altera pin-out file, `.txt` (Cyclone, MAX 10, Arria, Stratix) | Intel "Pin-Out Files" page for the device | required when the file lists several packages, e.g. `F256`, `E144` |
+| Lattice pinout `.csv` (ECP5, CrossLink, MachXO, iCE40...) | Lattice product page, Pinout file | required when several packages, e.g. `CABGA381` |
+
+```sh
+python3 -m kicad_checker import-pinout xc7a35tcsg324pkg.txt --id XC7A35T-CSG324 --output runs/a35/spec.json
+python3 -m kicad_checker import-pinout ECP5U25Pinout.csv --package CABGA381 --output runs/ecp5/spec.json
+python3 -m kicad_checker import-pinout 10m08sa.txt --package E144 --into my-qfp-spec.json --output runs/m08/spec.json
+```
+
+What it writes:
+- **Pins:** every bonded ball of that package, number as in the file, name as in the file. Intel and
+  Lattice optional, configuration and dual functions are appended (`IO/DIFFIO_L6n/DATA0`), and repeated
+  plain `IO` names get the ball appended (`IO_D4`). Package cells that are empty or `-` are unbonded
+  and skipped; Xilinx `No-Connect = NC` balls become `no_connect`.
+- **Units:** one per I/O bank (bank supply pins such as `VCCO_14` on top), one for pins without a bank
+  (configuration, JTAG), one Power unit (supplies left; ground, NC and reserved right). Units above 80
+  visible pins are split; change it with `--max-unit-pins`. `stack_power_pins` is on, so 40 GND balls
+  show as one pin.
+- **BGA grid:** for JEDEC ball names, `columns`, `rows` and missing balls as `omit_balls` rectangles.
+  Pitch, body, height, ball diameter and standoff are `TODO` until you fill them from the package
+  drawing; generate-part refuses the spec until then. For QFP/QFN, `ipc.family` is `TODO`.
+- `--into SPEC` keeps an existing spec (package dimensions, MPN, sources) and replaces only `pins` and
+  `pin_source`; for a BGA it adds `columns`, `rows` and `omit_balls` only where missing.
+
+Review before you use the symbol:
+- **Electrical types are guessed from names** (`IO*` bidirectional, `GND/VCC*` power input, TDO
+  output, TCK/TMS/TDI/PROGRAM_B/nCONFIG input, MGT RX/TX input/output, everything else passive).
+  Open-drain and analog pins (DONE, INIT_B, VP/VN, DXP) stay passive.
+- The exposed pad of an EQFP/QFN is usually not in the vendor table. Add it as a pin (e.g. `GND`,
+  number `145`) and as `exposed_pad.number`.
+- Vendor files change between revisions: record the file name and date. The importer stores the
+  file name in `pin_source`.
+- The unit split is a starting point. Rearrange `side` and `unit` in the spec for your schematic
+  (for example DDR byte lanes together) and re-run generate-part.
 
 ## Run
 

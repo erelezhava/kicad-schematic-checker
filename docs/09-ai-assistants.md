@@ -67,6 +67,13 @@ For the whole BOM, swap `--alternatives-for …` for `--alternatives-even-if-ava
 > me the pin table, the dimensions you used, review.md's warnings and the footprint preview. Say
 > whether the datasheet has a recommended land pattern that differs from the IPC result.
 
+**FPGA symbol from the vendor pin file** ([guide 15](15-generate-part.md#fpga-and-large-pin-tables-import-pinout))
+
+> Read docs/15-generate-part.md. Run import-pinout on `<pkg file>` (package `<F256>`) into a new runs/
+> folder, fill the TODO package dimensions from `<package drawing>` with page references, then run
+> generate-part with `--preview`. List the units, any pin type you changed and why, and the
+> footprint preview.
+
 In Claude Code the `kicad-part-creator` agent (`.claude/agents/`) follows this guide.
 
 **Full datasheet review** ([guide 4](04-rules-review.md)): use the opening prompt in
