@@ -11,7 +11,7 @@ and JLCPCB; find at least three normally stocked alternatives to explicit criter
 or an existing MPN. Keep the system understandable and usable by Claude, Codex,
 local models or a person without relying on one AI provider.
 
-For requests to create a missing CAD library part, use the offline [library generation workflow](docs/15-generate-part.md). It requires manufacturer pin and land-pattern evidence.
+For requests to create a missing CAD library part, use the offline [library generation workflow](docs/15-generate-part.md): symbol, IPC-7351B footprint and simplified STEP model from the datasheet's pin table and package drawing (or a transcribed manufacturer land). It requires manufacturer pin and package evidence.
 
 ## Read first
 

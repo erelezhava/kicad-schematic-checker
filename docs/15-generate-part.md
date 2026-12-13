@@ -1,41 +1,158 @@
-# Generate a KiCad library part from a datasheet
+# 15. Generate a library part: symbol, IPC-7351B footprint, 3D model
 
-Give your assistant the exact orderable MPN and the manufacturer's pin table, package drawing
-and recommended PCB land pattern. A local PDF is sufficient. Ask it to follow this guide.
+Give your assistant the exact orderable MPN and the datasheet (a local PDF is enough). It reads the
+pin table and package drawing into a JSON spec. The tool then does the arithmetic and writes the
+KiCad files. The assistant transcribes and you review. The calculation is deterministic.
+
+[← All guides](../USER_GUIDE.md)
+
+## What you get
+
+```
+<output>/
+  <library>.kicad_sym                  symbol (omitted when the spec has no pins, e.g. a resistor)
+  <library>.pretty/<footprint>.kicad_mod
+  <library>.3dshapes/<footprint>.step  simplified box model, KiCad 3D convention
+  review.md                            the IPC calculation, warnings and a release checklist
+  source-spec.json                     the spec exactly as used
+```
+
+- **Footprint**: IPC-7351B land pattern at density L, N or M, with rounded-rectangle pads (25 %,
+  max 0.25 mm) and a courtyard sized to IPC excess on a 0.01 mm grid. Fab outline has a pin-1 bevel.
+  Silkscreen is kept 0.2 mm from copper and has a pin-1 triangle. Exposed pads get split paste
+  windows at the coverage you ask for (default 60 %). The footprint name is the IPC-7351 name
+  (`SOIC127P600X175-8N`) unless you set `footprint_name`.
+- **3D model**: a STEP AP214 file of coloured boxes for body, leads, exposed pad and pin-1 mark.
+  It is accurate for fit and height checks and MCAD export, but it is not a vendor model.
+- **Symbol**: one rectangular unit. Pins go on left, right, top or bottom in the order you list them,
+  all on the 100 mil grid. Footprint, Datasheet, Description, Manufacturer and MPN fields are filled.
+
+Supported packages:
+
+| `family` | Packages | IPC-7351B goals |
+| --- | --- | --- |
+| `chip` | 2-terminal chip R, C, L, ferrite, fuse, chip LED/diode | chip table, <1608 or >=1608 metric |
+| `molded` | SMA/SMB/SMC, SOD-123F, tantalum, molded inductors (inward L-bend leads) | molded body |
+| `gullwing` | SOIC, SOP/SSOP/TSSOP/MSOP, SOT-23/SC-70, QFP (2 or 4 sides), optional exposed pad | gull-wing, pitch >0.625 or <=0.625 |
+| `no_lead` | QFN, DFN/SON (2 or 4 sides), optional exposed pad | flat no-lead (toe fillet) |
+
+**Not supported:** BGA, through-hole, J-lead (PLCC/SOJ), pull-back QFN, SOT-223/DPAK tabs, castellated
+modules, multiple pads per pin and thermal vias. The tool rejects specs it cannot represent. Use
+the manufacturer-land mode below or draw those parts by hand.
+
+## IPC or the manufacturer's land?
+
+IPC-7351B computes the land from the **package** tolerances. It reproduces KiCad's official
+libraries (the unit tests check SOIC-8, TSSOP-20, LQFP-48, QFN-20, SOT-23-5, 0402, 0603 and 0805).
+
+Use the manufacturer's **recommended land pattern** instead when the datasheet gives one for a QFN
+or DFN thermal pad, for power packages, for fine-pitch parts under 0.5 mm, or for any part whose land
+is part of its qualification (RF, sensors, crystals). Use the IPC calculation as a cross-check.
 
 ## Agent workflow
 
-1. Identify the manufacturer and package suffix. Inspect the actual drawing, including its view,
-   unit, pin-one mark and package applicability. Record document ID or filename, revision and page
-   or figure in both source fields. Request the missing drawing if the package is ambiguous.
-2. Make a JSON specification following [the synthetic example](../examples/library/demo.json).
-   Transcribe the pin table and land numbering independently. Include NC and power pins. Select
-   pin electrical types from documented functions. List pins in desired top-to-bottom order on each side.
-3. Use millimetres, body centre as origin, and the PCB seen from above, with X right and Y down.
-   Convert bottom-view drawings before entering pad centres. Record the source view and conversion in
-   land_source. Use recommended copper land dimensions. Lead dimensions alone are insufficient.
-4. Check applicability before generating. This version supports a single rectangular symbol unit,
-   a centred rectangular package body, and one axis-aligned rectangular top-side SMD pad per terminal.
-   Every pad receives a matching paste and mask aperture using KiCad defaults. If the drawing needs
-   holes, slots, custom mask or paste, rotated lands, keepouts, or mechanical pads, report the
-   unsupported feature. Omitting it would produce a different footprint.
-5. Run the command below with a fresh destination. Compare the result against the source again,
-   especially terminal 1, numbering direction, pad pitch, row span and exposed pads. Report the
-   source references and unresolved items to the engineer.
+1. **Identify the package.** Match the MPN's package suffix to the drawing, for example `DBV` →
+   SOT-23-5. Record document number, revision and page or figure in `land_source` and `pin_source`.
+   If the drawing that applies is ambiguous, stop and ask.
+2. **Transcribe dimensions as min/max** from the drawing's table. Give each value as `[min, max]`
+   or `[min, nom, max]` in mm, or as a single number when only a basic dimension (BSC) is given.
+   Convert inches only from the drawing's own inch column. Use **maximum** height (A).
+   | Spec field | JEDEC letter | Meaning |
+   | --- | --- | --- |
+   | `body_x_mm`, `body_y_mm` | E1, D (gull-wing); E, D (no-lead); L, W (chip) | Plastic body. X is across the rows, Y along pin 1's row |
+   | `lead_span_x_mm` | E | Gull-wing tip to tip across the left/right rows |
+   | `lead_span_y_mm` | D (QFP) | Tip to tip across top/bottom rows (4-sided gull-wing only) |
+   | `terminal_length_mm` | L (or T) | Foot/terminal length that solders |
+   | `terminal_width_mm` | b | Lead width (not needed for `chip`) |
+   | `pitch_mm` | e | Pin pitch |
+   | `height_mm` | A | Overall height, max is used |
+3. **Orientation.** The board top view has X to the right and Y down. Pin 1 sits at top-left, pins
+   number counter-clockwise, and the left/right rows run along Y. `pins_left_right` counts the
+   terminal positions on each left and right side. `pins_top_bottom` counts each top and bottom side.
+   For a missing lead, list its position in `omit_positions` (SOT-23-5: `[5]`, SOT-23: `[2, 4, 6]`).
+   Pad numbers then continue in sequence. Set `keep_position_numbers: true` when the datasheet keeps
+   the gap in the numbering.
+4. **Exposed pad.** Use the manufacturer's recommended thermal land for `size_mm`, or the EP's
+   nominal D2 x E2 if there is none. Use the datasheet's pin number for the pad (`21`, `EP`).
+   The tool keeps 0.2 mm copper clearance between pads and the EP by moving the inner pad edges out,
+   and notes the move in review.md.
+5. **Pins.** Transcribe the pin table separately from the land drawing. Include NC and the EP pin.
+   Choose electrical types from the documented function: `power_in` for supplies and ground, and
+   `no_connect` only for pins documented as no-connect. The tool fails when pin numbers and pad
+   numbers differ. Omit `pins` for passives and use KiCad's `Device:R/C/L` symbols instead.
+6. **Generate and look.** Run the command with a new output folder and `--preview`, then open the
+   SVGs. Compare pad 1, the numbering direction, the row span and the EP against the drawing again.
+7. **Report** to the engineer: the source references, review.md's warnings and notes, and every
+   assumption (for example "EP land from figure 12, not the package drawing").
 
-## Run the synthetic example
+## Spec examples
 
-```sh
-python3 -m kicad_checker generate-part examples/library/demo.json --output runs/demo-part
-kicad-cli sym export svg runs/demo-part/DemoSensor.kicad_sym -o runs/demo-part/preview
-kicad-cli fp export svg runs/demo-part/DemoSensor.pretty -o runs/demo-part/preview
+Ready-made: [SOIC-8](../examples/library/ipc-soic8.json), [QFN-20 with EP](../examples/library/ipc-qfn20.json),
+[SOT-23-5](../examples/library/ipc-sot23-5.json), [0603 resistor](../examples/library/ipc-r0603.json),
+[SMA diode](../examples/library/ipc-sma-diode.json). All parts are fictional and use JEDEC
+dimensions.
+
+```json
+{
+  "id": "DemoLdo", "manufacturer": "Fictional", "mpn": "DEMO-LDO-33", "reference": "U",
+  "package": "SOT-23-5, P0.95 mm", "datasheet": "https://...", "description": "3.3 V LDO",
+  "pin_source": "Datasheet SBVS123B, table 5-1", "land_source": "IPC-7351B from DBV package drawing, page 30",
+  "view": "board_top",
+  "pins": [{"number": "1", "name": "IN", "type": "power_in", "side": "left"}, "..."],
+  "ipc": {
+    "family": "gullwing", "density": "N", "pitch_mm": 0.95, "pins_left_right": 3, "omit_positions": [5],
+    "body_x_mm": [1.5, 1.7], "body_y_mm": [2.8, 3.0], "height_mm": [0.9, 1.45],
+    "lead_span_x_mm": [2.6, 3.0], "terminal_length_mm": [0.3, 0.6], "terminal_width_mm": [0.3, 0.5]
+  }
+}
 ```
 
-The output includes the symbol library, footprint library and source specification. To try the pair
-in a project, add the .kicad_sym and .pretty libraries in KiCad's respective library managers.
-Use the specification's id as the footprint library nickname so the symbol resolves its footprint.
+Optional keys:
+- **Top level:** `datasheet`, `description`, `footprint_name`.
+- **In `ipc`:** `density` (default N), `pins_top_bottom`, `omit_positions`, `keep_position_numbers`,
+  `exposed_pad` {`number`, `size_mm`, `paste_coverage`, `paste_grid`}, `ipc_prefix` (name prefix such as
+  `CAPMP`), `polarized` (chip/molded: pin-1 marks and cathode band), `standoff_mm` and
+  `lead_thickness_mm` (3D only).
 
-These are draft library parts. The generator checks terminal IDs and copper collisions. Review
-the fabrication outline, add a courtyard and assembly/polarity markings appropriate to the part,
-and verify paste, mask and assembly clearances before release. A successful export establishes
-that KiCad can read the files. Source citations are recorded as provided and require review.
+Density: **N** for most boards, **L** for dense layouts with a capable assembler, **M** for hand
+soldering, wave soldering or high reliability.
+
+## Run
+
+```sh
+python3 -m kicad_checker generate-part examples/library/ipc-soic8.json --output runs/opamp --preview
+python3 -m kicad_checker generate-part my-part.json --output runs/my-part --library MyProject
+```
+
+- `--library NAME`: names the `.pretty`, `.kicad_sym` and `.3dshapes` outputs and the symbol's Footprint field
+  (`NAME:footprint`). Use your project library's nickname, then copy the footprint and STEP into its
+  folders. The symbol has to be copied into your `.kicad_sym` with KiCad's symbol editor.
+- `--model-dir PATH`: the folder the footprint uses for its 3D model. The default is
+  `${KIPRJMOD}/<library>.3dshapes`, which suits a project-local library.
+- `--preview`: checks both files with `kicad-cli` (exit code 1 if KiCad cannot read them) and writes
+  SVG previews to `<output>/preview`. Point `KICAD_CLI` at kicad-cli if it is not on PATH.
+
+## Manufacturer land mode
+
+When the datasheet gives a recommended land pattern, transcribe it pad by pad instead of the `ipc`
+object. See [the synthetic example](../examples/library/demo.json):
+
+- Required fields: `body_mm` [x, y], `pads` [{`number`, `center_mm`, `size_mm`}], `pins` and `pin_source`.
+- `height_mm` is optional and adds a body-only STEP model.
+- Pad centres are in the board top view (convert bottom-view drawings), with the body centre as origin.
+- Pads are rectangular SMD with KiCad's default mask and paste. Holes, slots, custom paste, rotated
+  lands and keepouts are not supported.
+
+## What the tool checks and what it does not
+
+It rejects:
+- touching or overlapping copper, corner pads of 4-sided packages included;
+- pin/pad number mismatches;
+- impossible dimensions (min above max, two terminals longer than the body);
+- unknown fields, which usually means a typo.
+
+It warns about copper gaps below 0.15 mm.
+
+It does **not** check your fabricator's limits, DFM or thermal design. A successful `--preview`
+shows only that KiCad can read the files. The source citations are recorded as given, and the
+engineer has to review them against the drawing before releasing the part.

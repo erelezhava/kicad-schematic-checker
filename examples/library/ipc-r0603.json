@@ -1,0 +1,17 @@
+{
+  "id": "R_0603_IPC",
+  "manufacturer": "Generic",
+  "mpn": "0603 chip resistor",
+  "reference": "R",
+  "package": "0603 (1608 metric) chip resistor",
+  "land_source": "IPC-7351B from IPC-SM-782 chip resistor dimensions",
+  "view": "board_top",
+  "ipc": {
+    "family": "chip",
+    "density": "N",
+    "body_x_mm": [1.5, 1.7],
+    "body_y_mm": [0.7, 0.95],
+    "height_mm": [0.45, 0.55],
+    "terminal_length_mm": [0.15, 0.4]
+  }
+}
