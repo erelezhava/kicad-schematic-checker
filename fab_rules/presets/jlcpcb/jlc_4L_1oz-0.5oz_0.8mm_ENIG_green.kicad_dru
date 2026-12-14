@@ -142,10 +142,10 @@
     (condition "!A.isMicroVia() && !A.isBlindVia()")
     (constraint via_diameter (min 0.2mm)))
 
-(rule "JLC HDI: laser blind/micro via hole 0.075mm to 0.15mm"
+(rule "JLC HDI: laser blind/micro via hole 0.075mm to 0.125mm"
     (severity error)
     (condition "A.isMicroVia() || A.isBlindVia()")
-    (constraint hole_size (min 0.075mm) (max 0.15mm)))
+    (constraint hole_size (min 0.075mm) (max 0.125mm)))
 
 (rule "JLC HDI: buried via hole 0.1mm to 0.55mm"
     (severity error)

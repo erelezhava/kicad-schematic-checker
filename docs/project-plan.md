@@ -16,7 +16,7 @@ The checker generates stackup-specific fabrication rules, runs KiCad DRC and per
 
 | Milestone | Status | Deliverable and acceptance |
 | --- | --- | --- |
-| M1 · Measure PCB DRC and DFM coverage | Planned | A coverage table per requirement ID, filled for the JLCPCB reference profile. Every requirement the profile publishes has reproducible evidence or a documented gap. |
+| M1 · Measure PCB DRC and DFM coverage | In progress: steps 1-2 done 2026-12-14 ([coverage table](m1-coverage.md)) | A coverage table per requirement ID, filled for the JLCPCB reference profile. Every requirement the profile publishes has reproducible evidence or a documented gap. |
 | M2 · Close the highest-priority gaps | Proposed, depends on M1 | Select missed fabrication errors and misleading reports from M1. For each selected fix, rerun the board that exposed it and its compliant control. Record the observed report and update the coverage table. |
 | M3 · Second fab profile | Open: fab not chosen yet | Write a second real fab profile from its published capability page. Demonstrate that the same fixtures produce the expected result under both profiles, and list the requirement IDs the second fab adds or leaves unpublished. Prefer the fab that will build flight hardware. |
 | M4 · Design-class values | Open: needs the standard | Fill `classes/ipc-class3.json` (and Class 2) from IPC-6012 / IPC-2221 with clause references. The M1 fixtures then show which rules the class tightens. |

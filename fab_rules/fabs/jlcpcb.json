@@ -6,7 +6,8 @@
     "preset_prefix": "jlc",
     "about": "JLCPCB rigid FR-4 PCB capabilities. Values in mm unless the key says otherwise. Edit numbers here, then regenerate the presets.",
     "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
-    "snapshot": "2026-10-25"
+    "snapshot": "2026-10-25",
+    "checked": "2026-12-14: values compared with the capability page; only hdi.laser_blind_hole_max changed (0.15 -> 0.125). See docs/m1-coverage.md."
   },
   "material": "FR-4",
   "layers": {
@@ -161,7 +162,7 @@
   },
   "hdi": {
     "laser_blind_hole_min": 0.075,
-    "laser_blind_hole_max": 0.15,
+    "laser_blind_hole_max": 0.125,
     "buried_hole_min": 0.15,
     "buried_hole_max": 0.55,
     "buried_hole_extreme_min": 0.1,
