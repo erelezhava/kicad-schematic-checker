@@ -63,7 +63,7 @@ python3 -m kicad_checker inventory-check ~/projects/board/board.kicad_pro --stoc
 
 | Command | Network | Purpose |
 | --- | --- | --- |
-| `generate-part SPEC.json --output DIR [--library NAME] [--preview]` | no | Symbol, IPC-7351B/7352 footprint (chip, molded, gull-wing, QFN/DFN, BGA) and simplified STEP model from datasheet package dimensions, or from a transcribed manufacturer land. See [guide](docs/15-generate-part.md). |
+| `generate-part SPEC.json --output DIR [--library NAME] [--model-var VAR] [--preview]` | no | Symbol, IPC-7351B/7352/7251 footprint (chip, molded, gull-wing, SOT-223/DPAK tab, QFN/DFN, BGA, through-hole) and simplified STEP model from datasheet package dimensions, or from a transcribed manufacturer land. See [guide](docs/15-generate-part.md). |
 | `import-pinout PINFILE --output SPEC.json [--package F256] [--into SPEC]` | no | Spec pins and symbol units (per bank, config, power) from a Xilinx, Intel or Lattice pin table file; BGA grid and missing balls derived. See [guide](docs/15-generate-part.md#fpga-and-large-pin-tables-import-pinout). |
 | `run PROJECT [--checks …] [--offline] [-y]` | optional | All checks (schematic, DigiKey, JLCPCB rules + DRC, refplane, MCU pins vs CubeMX, datasheets) into `<project>_report_R<n>/` next to the `.kicad_pro`, with `summary.md` and full `run.log`. See [docs/13](docs/13-run-all.md) |
 | `extract PROJECT --output DIR` | no | Netlist, pins, fields and ERC via `kicad-cli`; identification and description audits |

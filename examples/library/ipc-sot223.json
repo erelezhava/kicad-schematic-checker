@@ -1,0 +1,31 @@
+{
+  "id": "DemoLdoSot223",
+  "manufacturer": "Fictional",
+  "mpn": "DEMO-LDO-1117",
+  "reference": "U",
+  "package": "SOT-223-3 with tab, P2.3 mm",
+  "description": "Synthetic 1 A LDO, tab is OUT",
+  "pin_source": "Synthetic example, pin table 1",
+  "land_source": "IPC-7351B from JEDEC TO-261AA dimensions (synthetic values)",
+  "view": "board_top",
+  "pins": [
+    {"number": "1", "name": "GND", "type": "power_in", "side": "bottom"},
+    {"number": "2", "name": "OUT", "type": "power_out", "side": "right"},
+    {"number": "3", "name": "IN", "type": "power_in", "side": "left"},
+    {"number": "4", "name": "OUT", "type": "passive", "side": "right"}
+  ],
+  "ipc": {
+    "family": "gullwing",
+    "density": "N",
+    "pitch_mm": 2.3,
+    "pins_left_right": 3,
+    "body_x_mm": [3.3, 3.5, 3.7],
+    "body_y_mm": [6.3, 6.5, 6.7],
+    "height_mm": [1.5, 1.8],
+    "lead_span_x_mm": [6.7, 7.0, 7.3],
+    "terminal_length_mm": [0.75, 0.9, 1.1],
+    "terminal_width_mm": [0.6, 0.88],
+    "lead_thickness_mm": 0.28,
+    "tab": {"style": "gullwing", "number": "4", "width_mm": [2.9, 3.18]}
+  }
+}

@@ -240,9 +240,11 @@ class IpcPartOutputTests(unittest.TestCase):
         used = set(re.findall(r"#(\d+)", text))
         self.assertLessEqual(used, defined)
         self.assertEqual(text.count("MANIFOLD_SOLID_BREP"), len(boxes))
-        self.assertEqual(text.count("ADVANCED_FACE"), 6 * len(boxes))
-        tips = max(max(lo[0], hi[0]) for lo, hi, _ in boxes)
-        self.assertAlmostEqual(tips, 3.0)
+        leads = [b for b in boxes if b[0] == "profile"]
+        self.assertEqual(len(leads), 8)  # one solid per lead
+        # Body and pin-1 mark are boxes (6 faces); each lead is an 8-sided profile (10 faces).
+        self.assertEqual(text.count("ADVANCED_FACE"), 6 * 2 + 10 * 8)
+        self.assertAlmostEqual(max(u for b in leads for u, _ in b[1]), 3.0)
 
     def test_close_copper_warning(self):
         ipc = {**QFN20, "pitch_mm": 0.4, "terminal_width_mm": [0.26, 0.3]}
@@ -329,3 +331,175 @@ class BgaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def ipc_spec(name, **changes):
+    spec = json.loads((EXAMPLES / name).read_text())
+    spec["ipc"].update(changes)
+    return spec
+
+
+def pad_lines(files):
+    mod = next(v for k, v in files.items() if k.endswith(".kicad_mod"))
+    return {m.group(1): m.group(0) for m in re.finditer(r'\(pad "([^"]+)" .*', mod)}, mod
+
+
+class StepAndModelPathTests(unittest.TestCase):
+    def test_step_is_byte_identical_between_runs(self):
+        spec = json.loads((EXAMPLES / "ipc-soic8.json").read_text())
+        a, b = build(spec)[0], build(copy.deepcopy(spec))[0]
+        key = "DemoDualOpAmp.3dshapes/SOIC127P600X175-8N.step"
+        self.assertEqual(a[key], b[key])
+        self.assertIn("'2000-01-01T00:00:00'", a[key])
+
+    def test_source_date_epoch(self):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"SOURCE_DATE_EPOCH": "1767225600"}):
+            text = write_step("X", [((0, 0, 0), (1, 1, 1), (0, 0, 0))])
+        self.assertIn("'2026-01-01T00:00:00'", text)
+
+    def test_model_var_for_shared_library(self):
+        spec = json.loads((EXAMPLES / "ipc-soic8.json").read_text())
+        files, notes, warnings = build(spec, library="AticLib", model_var="ATIC_3DMODELS")
+        self.assertIn('(model "${ATIC_3DMODELS}/AticLib.3dshapes/SOIC127P600X175-8N.step"',
+                      files["AticLib.pretty/SOIC127P600X175-8N.kicad_mod"])
+        self.assertFalse(any("KIPRJMOD" in n for n in notes) or warnings)
+        with self.assertRaisesRegex(ValueError, "not both"):
+            build(spec, model_dir="x", model_var="Y")
+        with self.assertRaisesRegex(ValueError, "path variable"):
+            build(spec, model_var="BAD-NAME")
+
+    def test_default_and_absolute_model_paths_are_flagged(self):
+        spec = json.loads((EXAMPLES / "ipc-soic8.json").read_text())
+        _, notes, _ = build(spec)
+        self.assertTrue(any("--model-var" in n for n in notes))
+        for path in ("/home/me/3d", "C:\\libs\\3d"):
+            _, _, warnings = build(copy.deepcopy(spec), model_dir=path)
+            self.assertTrue(any("absolute" in w for w in warnings), path)
+        self.assertFalse(build(copy.deepcopy(spec), model_dir="${LIB}/3d")[2])
+
+    def test_cli_model_var(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "o"
+            with redirect_stdout(io.StringIO()):
+                rc = cli.main(["generate-part", str(EXAMPLES / "ipc-r0603.json"), "--output", str(out),
+                               "--model-var", "MY3D"])
+            self.assertEqual(rc, 0)
+            self.assertIn("${MY3D}/R_0603_IPC.3dshapes/", (out / "R_0603_IPC.pretty/RESC1608X55N.kicad_mod").read_text())
+
+
+class TabPackageTests(unittest.TestCase):
+    def test_sot223_tab_lead(self):
+        files, _, warnings = build(ipc_spec("ipc-sot223.json"))
+        pads, mod = pad_lines(files)
+        self.assertEqual(sorted(pads), ["1", "2", "3", "4"])
+        self.assertIn("(at -3.0125 -2.3) (size 1.975 0.95)", pads["1"])
+        # Same span and foot as the leads, width from the tab tolerance: 2.9..3.18 -> X 3.25.
+        self.assertIn("(at 3.0125 0) (size 1.975 3.25)", pads["4"])
+        self.assertIn("F.Paste", pads["4"])
+        self.assertIn('(footprint "SOT230P700X180-4N"', mod)
+        self.assertEqual(warnings, [])
+
+    def test_sot223_tab_pin2_shares_number(self):
+        spec = ipc_spec("ipc-sot223.json", tab={"style": "gullwing", "number": "2", "width_mm": [2.9, 3.18]})
+        spec["pins"] = [p for p in spec["pins"] if p["number"] != "4"]
+        _, notes, _ = build(spec)
+        self.assertTrue(any("share number 2" in n for n in notes))
+
+    def test_dpak_flat_lug(self):
+        files, notes, warnings = build(ipc_spec("ipc-dpak.json"))
+        pads, mod = pad_lines(files)
+        self.assertEqual(sorted(pads), ["1", "2", "3"])
+        self.assertIn("(at -4.1375 -2.29) (size 2.825 0.95)", pads["1"])
+        # Z/2 = 5.55 at the tab end; inner edge G/2 = -1.025 (past the centre, under the body).
+        self.assertIn("(at 2.2625 0) (size 6.575 5.55)", pads["2"])
+        self.assertNotIn("F.Paste", pads["2"])
+        self.assertEqual(mod.count('(layers "F.Paste")'), 4)
+        self.assertIn("paste coverage 70%", files["review.md"])
+        self.assertTrue(any("manufacturer's recommended" in w for w in warnings))
+        # Body sits towards the tab: centre 9.905/2 - 1.08 - 6.095/2 = 0.825.
+        self.assertIn("(end 3.8725 -3.27)", mod)
+        self.assertIn('(footprint "TO229P991X238-3N"', mod)
+
+    def test_tab_model_is_on_its_land(self):
+        for name in ("ipc-sot223.json", "ipc-dpak.json"):
+            with self.subTest(name):
+                land = calculate(json.loads((EXAMPLES / name).read_text())["ipc"], "U")
+                boxes = package_boxes(land)
+                tab = next(p for p in land.pads if p.side == "right")
+                extents = []
+                for b in boxes:
+                    if b[0] == "profile":
+                        if b[2] == (1, 0):
+                            extents.append(max(u for u, _ in b[1]))
+                    elif b[0] != "prism":
+                        extents.append(max(b[0][0], b[1][0]))
+                self.assertLessEqual(max(extents), tab.x + tab.w / 2)
+                self.assertGreater(max(extents), tab.x)
+
+    def test_tab_errors(self):
+        for change, message in (({"pins_top_bottom": 2, "lead_span_y_mm": 7}, "pins_top_bottom must be 0"),
+                                ({"tab": {"style": "bent", "number": "4", "width_mm": 3}}, "style"),
+                                ({"tab": {"style": "gullwing", "number": 4, "width_mm": 3}}, "pad number as text"),
+                                ({"tab": {"style": "flat_lug", "number": "4", "width_mm": 3, "length_mm": 1,
+                                          "projection_mm": 2}}, "projection_mm < length_mm")):
+            with self.subTest(message):
+                with self.assertRaisesRegex(ValueError, message):
+                    calculate(ipc_spec("ipc-sot223.json", **change)["ipc"], "U")
+
+
+class ThroughHoleTests(unittest.TestCase):
+    def test_header_hole_pad_and_origin(self):
+        files, _, warnings = build(ipc_spec("ipc-header2x5.json"))
+        pads, mod = pad_lines(files)
+        # 0.64 mm square post: diagonal 0.905 + 0.20 = 1.105 -> 1.15 hole; + 0.1 + 0.5 = 1.75 land (level B).
+        self.assertIn('(pad "1" thru_hole rect (at 0 0) (size 1.75 1.75) (drill 1.15) (layers "*.Cu" "*.Mask"))', mod)
+        self.assertIn("(at 2.54 0)", pads["2"])
+        self.assertIn("(at 0 2.54)", pads["3"])
+        self.assertIn("thru_hole circle", pads["10"])
+        self.assertIn("(attr through_hole)", mod)
+        self.assertEqual(warnings, [])
+
+    def test_dip_counter_clockwise(self):
+        files, _, _ = build(ipc_spec("ipc-dip8.json"))
+        pads, _ = pad_lines(files)
+        self.assertIn("(at 0 7.62)", pads["4"])
+        self.assertIn("(at 7.62 7.62)", pads["5"])
+        self.assertIn("(at 7.62 0)", pads["8"])
+        self.assertIn("(drill 0.9)", pads["1"])
+
+    def test_levels(self):
+        holes = {}
+        for density in "LNM":
+            land = calculate(ipc_spec("ipc-axial-r.json", density=density)["ipc"], "R")
+            holes[density] = (land.pads[0].drill, land.pads[0].w)
+        # 0.65 mm lead: C +0.15, B +0.20, A +0.25 hole; land + 0.1 + 0.4 / 0.5 / 0.6.
+        self.assertEqual(holes, {"L": (0.8, 1.3), "N": (0.85, 1.45), "M": (0.9, 1.6)})
+
+    def test_fine_pitch_reduces_pad_and_warns(self):
+        ipc = ipc_spec("ipc-header2x5.json", pitch_mm=1.27, lead_width_mm=0.4, lead_thickness_mm=0.4,
+                       body_x_mm=2.54, body_y_mm=6.35)["ipc"]
+        land = calculate(ipc, "J")
+        self.assertEqual((land.pads[0].drill, land.pads[0].w), (0.8, 1.0))
+        self.assertTrue(any("reduced" in n for n in land.notes))
+        self.assertTrue(any("Annular ring 0.100" in w for w in land.warnings))
+
+    def test_overrides_and_errors(self):
+        land = calculate(ipc_spec("ipc-header2x5.json", hole_diameter_mm=1.0, pad_diameter_mm=1.7)["ipc"], "J")
+        self.assertEqual((land.pads[0].drill, land.pads[0].w), (1.0, 1.7))
+        for change, message in (({"numbering": "counter_clockwise", "columns": 3}, "columns = 2"),
+                                ({"lead_diameter_mm": 0.6}, "lead_diameter_mm .round leads. or"),
+                                ({"hole_diameter_mm": 0.5}, "more than the maximum lead"),
+                                ({"omit_positions": list(range(1, 11))}, "every pin")):
+            with self.subTest(message):
+                with self.assertRaisesRegex(ValueError, message):
+                    calculate(ipc_spec("ipc-header2x5.json", **change)["ipc"], "J")
+
+    def test_step_leads_on_holes_and_below_board(self):
+        spec = ipc_spec("ipc-dip8.json")
+        files, _, _ = build(spec)
+        step = files["DemoOpAmpDip.3dshapes/DIP762X254P_2X4-8N.step"]
+        defined = set(re.findall(r"^#(\d+)=", step, re.M))
+        self.assertLessEqual(set(re.findall(r"#(\d+)", step)), defined)
+        # Pin 1 is the origin: its lead spans x 0 +- 0.23, y 0 +- 0.125 (STEP Y up) and reaches 3.3 mm below the board.
+        self.assertIn("CARTESIAN_POINT('',(-0.23,-0.125,-3.3))", step)

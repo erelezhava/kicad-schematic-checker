@@ -1,0 +1,37 @@
+{
+  "id": "DemoHeader2x5",
+  "manufacturer": "Fictional",
+  "mpn": "DEMO-HDR-2X5",
+  "reference": "J",
+  "package": "Pin header 2 x 5, P2.54 mm, vertical",
+  "description": "Synthetic 10-pin header",
+  "pin_source": "Synthetic example, pin table 1",
+  "land_source": "IPC-7251 from a 0.64 mm square-post header drawing (synthetic values)",
+  "view": "board_top",
+  "pins": [
+    {"number": "1", "name": "VCC", "type": "passive", "side": "left"},
+    {"number": "2", "name": "SWDIO", "type": "passive", "side": "right"},
+    {"number": "3", "name": "GND", "type": "passive", "side": "left"},
+    {"number": "4", "name": "SWCLK", "type": "passive", "side": "right"},
+    {"number": "5", "name": "GND", "type": "passive", "side": "left"},
+    {"number": "6", "name": "SWO", "type": "passive", "side": "right"},
+    {"number": "7", "name": "KEY", "type": "passive", "side": "left"},
+    {"number": "8", "name": "NC", "type": "passive", "side": "right"},
+    {"number": "9", "name": "GND", "type": "passive", "side": "left"},
+    {"number": "10", "name": "NRST", "type": "passive", "side": "right"}
+  ],
+  "ipc": {
+    "family": "tht",
+    "pitch_mm": 2.54,
+    "columns": 2,
+    "rows": 5,
+    "numbering": "row_major",
+    "body_x_mm": 5.08,
+    "body_y_mm": 12.7,
+    "height_mm": 8.5,
+    "standoff_mm": 0.0,
+    "lead_width_mm": 0.64,
+    "lead_thickness_mm": 0.64,
+    "lead_length_below_mm": 3.0
+  }
+}

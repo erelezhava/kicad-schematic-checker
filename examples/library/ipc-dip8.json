@@ -1,0 +1,37 @@
+{
+  "id": "DemoOpAmpDip",
+  "manufacturer": "Fictional",
+  "mpn": "DEMO-OPA2-DIP8",
+  "reference": "U",
+  "package": "PDIP-8, 7.62 mm rows, P2.54 mm",
+  "description": "Synthetic dual op-amp in DIP",
+  "pin_source": "Synthetic example, pin table 1",
+  "land_source": "IPC-7251 from JEDEC MS-001BA dimensions (synthetic values)",
+  "view": "board_top",
+  "pins": [
+    {"number": "1", "name": "OUTA", "type": "output", "side": "left"},
+    {"number": "2", "name": "-INA", "type": "input", "side": "left"},
+    {"number": "3", "name": "+INA", "type": "input", "side": "left"},
+    {"number": "4", "name": "V-", "type": "power_in", "side": "bottom"},
+    {"number": "5", "name": "+INB", "type": "input", "side": "right"},
+    {"number": "6", "name": "-INB", "type": "input", "side": "right"},
+    {"number": "7", "name": "OUTB", "type": "output", "side": "right"},
+    {"number": "8", "name": "V+", "type": "power_in", "side": "top"}
+  ],
+  "ipc": {
+    "family": "tht",
+    "density": "N",
+    "pitch_mm": 7.62,
+    "pitch_y_mm": 2.54,
+    "columns": 2,
+    "rows": 4,
+    "numbering": "counter_clockwise",
+    "body_x_mm": [6.1, 6.35, 7.11],
+    "body_y_mm": [9.02, 9.27, 10.16],
+    "height_mm": [3.3, 5.33],
+    "standoff_mm": 0.38,
+    "lead_width_mm": [0.36, 0.46, 0.56],
+    "lead_thickness_mm": [0.2, 0.25, 0.36],
+    "lead_length_below_mm": 3.3
+  }
+}

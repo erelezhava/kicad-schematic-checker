@@ -142,6 +142,7 @@ def main(argv=None):
     command.add_argument("--output", required=True, help="New directory for the library part and review.md")
     command.add_argument("--library", help="Library nickname for the .pretty/.kicad_sym/.3dshapes names (default: spec id)")
     command.add_argument("--model-dir", help="3D model folder written into the footprint (default: ${KIPRJMOD}/<library>.3dshapes)")
+    command.add_argument("--model-var", help="KiCad path variable for a shared library: the model path becomes ${VAR}/<library>.3dshapes")
     command.add_argument("--preview", action="store_true", help="Check the files with kicad-cli and export SVG previews")
     pinout.add_command(sub)
     sourcing_cli.add_commands(sub)
@@ -191,7 +192,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "generate-part":
-            return library_part.generate(args.spec, args.output, args.library, args.model_dir, args.preview)
+            return library_part.generate(args.spec, args.output, args.library, args.model_dir, args.preview, args.model_var)
         if args.command == "import-pinout":
             return pinout.run(args)
         if args.command == "run":

@@ -1,0 +1,27 @@
+{
+  "id": "DemoAxialResistor",
+  "manufacturer": "Fictional",
+  "mpn": "DEMO-R-AX-0207",
+  "reference": "R",
+  "package": "Axial DIN0207, lead spacing 10.16 mm",
+  "description": "Synthetic 0.25 W axial resistor",
+  "pin_source": "Synthetic example",
+  "land_source": "IPC-7251 from a DIN0207 drawing (synthetic values)",
+  "view": "board_top",
+  "pins": [
+    {"number": "1", "name": "~", "type": "passive", "side": "left"},
+    {"number": "2", "name": "~", "type": "passive", "side": "right"}
+  ],
+  "ipc": {
+    "family": "tht",
+    "pitch_mm": 10.16,
+    "columns": 2,
+    "rows": 1,
+    "body_x_mm": [5.7, 6.3],
+    "body_y_mm": [2.2, 2.5],
+    "height_mm": 2.9,
+    "standoff_mm": 0.4,
+    "lead_diameter_mm": [0.55, 0.6, 0.65],
+    "ipc_prefix": "RESAD"
+  }
+}

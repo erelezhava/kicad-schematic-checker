@@ -4,6 +4,7 @@ Two land sources:
 - "ipc": land pattern calculated to IPC-7351B from the toleranced package drawing;
 - "pads": the manufacturer's recommended land pattern, transcribed pad by pad.
 """
+import dataclasses
 import json
 import math
 import re
@@ -175,6 +176,12 @@ def render_symbol(s, name, footprint_ref):
     return "\n".join(sym) + "\n"
 
 
+def _moved(pad, dx, dy):
+    if not dx and not dy:
+        return pad
+    return dataclasses.replace(pad, x=round(pad.x + dx, 6), y=round(pad.y + dy, 6))
+
+
 def _manual_pads(s):
     width, height = pair(s["body_mm"], positive=True)
     pads, seen = [], set()
@@ -193,7 +200,26 @@ def _manual_pads(s):
     return pads, (width, height), height_mm
 
 
-def build(s, library=None, model_dir=None):
+def _model_dir(library, model_dir, model_var, notes, warnings):
+    """Folder written into the footprint's (model ...) path."""
+    if model_dir and model_var:
+        raise ValueError("Give --model-dir or --model-var, not both")
+    if model_var:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", model_var):
+            raise ValueError(f"--model-var: {model_var!r} is not a valid KiCad path variable name")
+        return f"${{{model_var}}}/{library}.3dshapes"
+    if model_dir:
+        if "${" not in model_dir and (model_dir.startswith(("/", "~", "\\")) or re.match(r"[A-Za-z]:[\\/]", model_dir)):
+            warnings.append(f"3D model path {model_dir} is absolute: it resolves only on this computer. "
+                            "Use a KiCad path variable (--model-var) for a library other people use.")
+        return model_dir
+    notes.append("3D model path uses ${KIPRJMOD}: correct when the library lives in the project folder. "
+                 "For a shared library, regenerate with --model-var <VAR> (a variable set in KiCad's "
+                 "Configure Paths) and copy the .3dshapes folder there.")
+    return f"${{KIPRJMOD}}/{library}.3dshapes"
+
+
+def build(s, library=None, model_dir=None, model_var=None):
     """Validate a spec and return {relative path: text} plus the review notes."""
     ipc_mode = "ipc" in s
     if ipc_mode:
@@ -219,14 +245,22 @@ def build(s, library=None, model_dir=None):
     if ipc_mode:
         land = ipc7351.calculate(s["ipc"], s["reference"])
         pads, body, polarized, courtyard = land.pads, land.body, land.polarized, land.courtyard
+        # Footprint coordinates: KLC puts the origin of through-hole parts on pin 1.
+        ox, oy = land.origin
+        pads = [_moved(p, -ox, -oy) for p in pads]
+        body_center = (land.body_center[0] - ox, land.body_center[1] - oy)
+        shift = (-ox, -oy)
         fp_name = identifier(s.get("footprint_name", land.name))
         notes += land.notes
         warnings += land.warnings
         rows = land.rows
         boxes = step_model.package_boxes(land)
-        descr_kind = f"IPC-7351B {s['ipc']['family']} land, density {s['ipc'].get('density', 'N')}"
+        descr_kind = (f"IPC-7251 through-hole land, level {'CBA'[ipc7351.DENSITIES[s['ipc'].get('density', 'N')]]}"
+                      if s["ipc"]["family"] == "tht" else
+                      f"IPC-7351B {s['ipc']['family']} land, density {s['ipc'].get('density', 'N')}")
     else:
         pads, body, height_mm = _manual_pads(s)
+        body_center, shift = (0.0, 0.0), (0.0, 0.0)
         polarized, courtyard = s["reference"] not in ("R", "C", "L", "FB"), 0.25
         fp_name = identifier(s.get("footprint_name", name))
         boxes = step_model.body_box(*body, height_mm) if height_mm else None
@@ -242,17 +276,18 @@ def build(s, library=None, model_dir=None):
             raise ValueError(f"Pin/pad mismatch: pins only {sorted(pin_ids-pad_ids)}, pads only {sorted(pad_ids-pin_ids)}")
 
     library = identifier(library or name)
-    model_dir = model_dir or f"${{KIPRJMOD}}/{library}.3dshapes"
+    model_dir = _model_dir(library, model_dir, model_var, notes, warnings)
     model_path = f"{model_dir.rstrip('/')}/{fp_name}.step" if boxes else None
     descr = f"{s['package']}, {descr_kind} ({s['land_source']})"
     if "datasheet" in s:
         descr += f", {s['datasheet']}"
     fp_text, courtyard_box, fp_notes = footprint.render(fp_name, pads, body, courtyard, polarized, descr,
-                                                         f"{s['package']} {s['mpn']}", model_path, rect_pads=not ipc_mode)
+                                                         f"{s['package']} {s['mpn']}", model_path, rect_pads=not ipc_mode,
+                                                         body_center=body_center)
     notes += fp_notes
     files = {f"{library}.pretty/{fp_name}.kicad_mod": fp_text}
     if boxes:
-        files[f"{library}.3dshapes/{fp_name}.step"] = step_model.write_step(fp_name, boxes)
+        files[f"{library}.3dshapes/{fp_name}.step"] = step_model.write_step(fp_name, boxes, shift)
     if "pins" in s:
         files[f"{library}.kicad_sym"] = render_symbol(s, name, f"{library}:{fp_name}")
     files["source-spec.json"] = json.dumps(s, indent=2, ensure_ascii=False) + "\n"
@@ -280,6 +315,15 @@ def _review(s, library, fp_name, pads, rows, courtyard_box, notes, warnings, mod
                   f"{r['ratio']:+.2f} | {fmt(r['pad'])} | {r['omitted']} |", "",
                   "Pads are non-solder-mask-defined (NSMD): the board's mask expansion applies. "
                   "Ball A1 is top-left in the board top view; datasheet bottom views show it top-right."]
+    elif rows and "hole" in rows[0]:
+        r = rows[0]
+        lines += ["", "## Through-hole land (IPC-2222 / IPC-7251)", "",
+                  "| Array | Lead | Level | Hole = lead max + allowance | Land = hole + 2 x 0.05 ring + fab allowance | Land used |",
+                  "| --- | --- | --- | --- | --- | --- |",
+                  f"| {r['axis']} | {r['lead']} | {r['level']} | {fmt(r['hole'])} (+{r['hole_allowance']}) | "
+                  f"{fmt(r['pad_ipc'])} (+{r['fab_allowance']}) | {fmt(r['pad'])} |", "",
+                  "The hole is the finished (plated) diameter. Origin is pin 1 (KiCad library convention); "
+                  "pin 1 has a square land."]
     elif rows:
         lines += ["", "## IPC-7351B calculation", "",
                   f"F (fabrication) = {ipc7351.FABRICATION_TOL} mm, P (placement) = {ipc7351.PLACEMENT_TOL} mm. "
@@ -291,16 +335,23 @@ def _review(s, library, fp_name, pads, rows, courtyard_box, notes, warnings, mod
                          f"{r['toe']}/{r['heel']}/{r['side']} | {fmt(r['Z'])} ({r['Z_raw']:.3f}) | "
                          f"{fmt(r['G'])} ({r['G_raw']:.3f}) | {fmt(r['X'])} ({r['X_raw']:.3f}) | {r['table']['ref']} |")
     copper = [p for p in pads if p.kind != "paste"]
-    sizes = sorted({(p.w, p.h) for p in copper if p.kind in ("smd", "ball")})
+    sizes = sorted({(p.w, p.h) for p in copper if p.kind in ("smd", "ball", "tht")})
     lines += ["", "## Result", "",
               f"- {len(copper)} copper pads; terminal land sizes {', '.join(f'{fmt(w)} x {fmt(h)}' for w, h in sizes)} mm",
               next((f"- Pad {p.number} at ({fmt(p.x)}, {fmt(p.y)})" for p in copper if p.number in ("1", "A1")),
                    "- No pad numbered 1 or A1"),
               "- Courtyard {} x {} mm".format(fmt(courtyard_box[2] - courtyard_box[0]), fmt(courtyard_box[3] - courtyard_box[1]))]
     for p in copper:
-        if p.kind == "ep":
-            paste = sum(q.w * q.h for q in pads if q.kind == "paste")
-            lines.append(f"- Exposed pad {p.number}: {fmt(p.w)} x {fmt(p.h)} mm, paste coverage {paste / (p.w * p.h):.0%}")
+        if p.kind in ("ep", "tab"):
+            paste = sum(q.w * q.h for q in pads if q.kind == "paste"
+                        and abs(q.x - p.x) <= p.w / 2 and abs(q.y - p.y) <= p.h / 2)
+            label = "Exposed pad" if p.kind == "ep" else "Tab"
+            lines.append(f"- {label} {p.number}: {fmt(p.w)} x {fmt(p.h)} mm at ({fmt(p.x)}, {fmt(p.y)}), "
+                         f"paste coverage {paste / (p.w * p.h):.0%}")
+    drills = sorted({(p.drill, p.w) for p in copper if p.kind == "tht"})
+    if drills:
+        lines.append("- Holes (finished, plated) / pad diameters: "
+                     + ", ".join(f"{fmt(d)} / {fmt(w)} mm" for d, w in drills))
     lines += ["", "## Warnings", ""] + ([f"- {w}" for w in warnings] or ["- None"])
     lines += ["", "## Notes", ""] + ([f"- {n}" for n in notes] or ["- None"])
     lines += ["", "## Before release, the engineer checks", "",
@@ -311,12 +362,16 @@ def _review(s, library, fp_name, pads, rows, courtyard_box, notes, warnings, mod
               "- [ ] Exposed-pad paste coverage and thermal vias for the board's assembly process.",
               "- [ ] Symbol pin numbers, names and electrical types against the pin table.",
               "- [ ] The 3D model is a simplified box model for fit and clearance, not a vendor model.", ""]
+    if any(p.kind == "tht" for p in copper):
+        lines.insert(-1, "- [ ] Hole sizes against your fabricator's drill list and the connector maker's recommended hole.")
+    if any(p.kind == "tab" for p in copper):
+        lines.insert(-1, "- [ ] Tab land, paste windows and thermal vias against the manufacturer's recommended land.")
     return "\n".join(lines)
 
 
-def generate(spec, output, library=None, model_dir=None, preview=False):
+def generate(spec, output, library=None, model_dir=None, preview=False, model_var=None):
     s = json.loads(Path(spec).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
-    files, notes, warnings = build(s, library, model_dir)
+    files, notes, warnings = build(s, library, model_dir, model_var)
     out = Path(output)
     out.mkdir(parents=True, exist_ok=False)
     try:
