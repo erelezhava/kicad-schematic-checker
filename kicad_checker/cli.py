@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import __version__, datasheets, digikey
-from . import compare, cubemx, erc_triage, fill, library_part, nets, setfields
+from . import compare, cubemx, erc_triage, fill, library_part, nets, pinout, setfields
 from . import run as run_all
 from .sourcing import cli as sourcing_cli
 from .sourcing import bom as sourcing_bom
@@ -137,9 +137,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=f"KiCad schematic checker v{__version__} — portable evidence-based review")
     parser.add_argument("--version", action="version", version=f"kicad-schematic-checker {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    command = sub.add_parser("generate-part", help="Generate a draft library symbol and rectangular SMD footprint")
+    command = sub.add_parser("generate-part", help="Generate a draft symbol, IPC-7351B or manufacturer SMD footprint and 3D model")
     command.add_argument("spec")
-    command.add_argument("--output", required=True)
+    command.add_argument("--output", required=True, help="New directory for the library part and review.md")
+    command.add_argument("--library", help="Library nickname for the .pretty/.kicad_sym/.3dshapes names (default: spec id)")
+    command.add_argument("--model-dir", help="3D model folder written into the footprint (default: ${KIPRJMOD}/<library>.3dshapes)")
+    command.add_argument("--preview", action="store_true", help="Check the files with kicad-cli and export SVG previews")
+    pinout.add_command(sub)
     sourcing_cli.add_commands(sub)
     sourcing_bom.add_command(sub)
     sourcing_inventory.add_command(sub)
@@ -187,8 +191,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "generate-part":
-            library_part.generate(args.spec, args.output)
-            return 0
+            return library_part.generate(args.spec, args.output, args.library, args.model_dir, args.preview)
+        if args.command == "import-pinout":
+            return pinout.run(args)
         if args.command == "run":
             return run_all.run(args)
         if args.command == "fill-manufacturer":

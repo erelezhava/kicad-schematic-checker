@@ -1,0 +1,33 @@
+{
+  "id": "DemoDualOpAmp",
+  "manufacturer": "Fictional",
+  "mpn": "DEMO-OPA2-SO8",
+  "reference": "U",
+  "package": "SOIC-8 narrow, 3.9 x 4.9 mm, P1.27 mm",
+  "description": "Synthetic dual op amp",
+  "pin_source": "Synthetic example, pin table 1",
+  "land_source": "IPC-7351B from JEDEC MS-012AA package dimensions",
+  "view": "board_top",
+  "pins": [
+    {"number": "3", "name": "+INA", "type": "input", "side": "left"},
+    {"number": "2", "name": "-INA", "type": "input", "side": "left"},
+    {"number": "5", "name": "+INB", "type": "input", "side": "left"},
+    {"number": "6", "name": "-INB", "type": "input", "side": "left"},
+    {"number": "1", "name": "OUTA", "type": "output", "side": "right"},
+    {"number": "7", "name": "OUTB", "type": "output", "side": "right"},
+    {"number": "8", "name": "V+", "type": "power_in", "side": "top"},
+    {"number": "4", "name": "V-", "type": "power_in", "side": "bottom"}
+  ],
+  "ipc": {
+    "family": "gullwing",
+    "density": "N",
+    "pitch_mm": 1.27,
+    "pins_left_right": 4,
+    "body_x_mm": [3.8, 4.0],
+    "body_y_mm": [4.8, 5.0],
+    "height_mm": [1.35, 1.75],
+    "lead_span_x_mm": [5.8, 6.2],
+    "terminal_length_mm": [0.4, 1.27],
+    "terminal_width_mm": [0.31, 0.51]
+  }
+}

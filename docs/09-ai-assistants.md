@@ -59,6 +59,23 @@ For the whole BOM, swap `--alternatives-for …` for `--alternatives-even-if-ava
 > `<project>`, then `kicad-cli pcb drc --severity-all --format json`. Group DRC errors and
 > warnings by rule, say which are paid options, and estimate which are worth fixing.
 
+**New library part** ([guide 15](15-generate-part.md))
+
+> Read docs/15-generate-part.md. From `<datasheet.pdf>` create the part `<MPN>` at density N in
+> library `<MyLib>`. Transcribe the pin table and the package drawing's min/max dimensions into a
+> spec, cite page and figure, then run generate-part with `--preview` into a new runs/ folder. Show
+> me the pin table, the dimensions you used, review.md's warnings and the footprint preview. Say
+> whether the datasheet has a recommended land pattern that differs from the IPC result.
+
+**FPGA symbol from the vendor pin file** ([guide 15](15-generate-part.md#fpga-and-large-pin-tables-import-pinout))
+
+> Read docs/15-generate-part.md. Run import-pinout on `<pkg file>` (package `<F256>`) into a new runs/
+> folder, fill the TODO package dimensions from `<package drawing>` with page references, then run
+> generate-part with `--preview`. List the units, any pin type you changed and why, and the
+> footprint preview.
+
+In Claude Code the `kicad-part-creator` agent (`.claude/agents/`) follows this guide.
+
 **Full datasheet review** ([guide 4](04-rules-review.md)): use the opening prompt in
 [START_HERE.md](../START_HERE.md). Fill [SCHEMATIC_SHEET_INPUT.md](../SCHEMATIC_SHEET_INPUT.md)
 for the sheets in scope first.
