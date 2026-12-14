@@ -27,7 +27,7 @@ mkdir -p stock                             # stock exports go here (git-ignored)
 Check KiCad: `kicad-cli version` should print 10.x.
 
 Optional, to run it from any folder: `pip install -e .` in the checker folder (or
-`pipx install .`) adds the commands `kicad-check`, `refplane` and `jlcpcb-rules`;
+`pipx install .`) adds the commands `kicad-check`, `refplane` and `fab-rules` (`jlcpcb-rules` is the old name);
 `kicad-check run ~/projects/board` is then the same as `python3 -m kicad_checker run ...`.
 An editable install (`-e`) keeps `.env` and `cache/` in the checker folder. A plain install
 keeps the cache in `~/.cache/kicad_checker` (or `KICAD_CHECKER_CACHE`) and reads keys from
@@ -51,7 +51,7 @@ and whitelist the public IP you run from. A VPN changes that IP.
 
 | Folder | Content | In git? |
 | --- | --- | --- |
-| `kicad_checker/`, `jlcpcb_rules/`, `refplane/`, `tools/` | the code | yes |
+| `kicad_checker/`, `fab_rules/`, `jlcpcb_rules/`, `refplane/`, `tools/` | the code | yes |
 | `refplane/defaults.json` | reference-plane rules for all boards (editable) | yes |
 | `docs/` | these guides | yes |
 | `examples/`, `rules/` | demo inputs, reusable rule packs | yes |

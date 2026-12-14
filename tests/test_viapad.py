@@ -1,11 +1,11 @@
-"""Via beside SMD pad checks (jlcpcb_rules.viapad) and the board-parser fields they use."""
+"""Via beside SMD pad checks (fab_rules.viapad) and the board-parser fields they use."""
 
 import math
 import unittest
 
-from jlcpcb_rules import viapad
-from jlcpcb_rules.board import BoardInfo, _net, _tenting, parse_sexpr
-from jlcpcb_rules.profile import load_capabilities
+from fab_rules import viapad
+from fab_rules.board import BoardInfo, _net, _tenting, parse_sexpr
+from fab_rules.profile import load_capabilities
 
 CAPS = load_capabilities()
 

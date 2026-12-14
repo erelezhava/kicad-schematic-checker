@@ -83,8 +83,8 @@ class RunCommand(unittest.TestCase):
         report = self.pro.parent / "demo_4L_report_R0"
         self.assertTrue((report / "summary.md").is_file())
         self.assertTrue((report / "run.json").is_file())
-        self.assertTrue((report / "03_jlcpcb" / "demo_4L.kicad_dru").is_file())
-        self.assertTrue((report / "03_jlcpcb" / "preflight.txt").is_file())
+        self.assertTrue((report / "03_fab" / "demo_4L.kicad_dru").is_file())
+        self.assertTrue((report / "03_fab" / "preflight.txt").is_file())
         self.assertTrue((report / "04_refplane" / "report.md").is_file())
         after = {p.name: digest(p) for p in self.pro.parent.iterdir() if p.is_file()}
         self.assertEqual(before, after, "design folder files must not change")
@@ -95,7 +95,7 @@ class RunCommand(unittest.TestCase):
     def test_log_has_steps_commands_and_exit_codes(self):
         self.quiet(args(self.pro))
         text = (self.pro.parent / "demo_4L_report_R0" / "run.log").read_text()
-        for needle in ("[jlcpcb]", "[refplane]", "$ python3 -m jlcpcb_rules generate", "$ python3 -m refplane check",
+        for needle in ("[fab]", "[refplane]", "$ python3 -m fab_rules generate", "$ python3 -m refplane check",
                        "step finished: exit", "run finished: exit", "python:", "sha256="):
             self.assertIn(needle, text)
 
@@ -136,7 +136,7 @@ class Drc(unittest.TestCase):
             with mock.patch.object(run, "_kicad_cli", return_value=str(fake)), \
                     mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
                 code = run.run(args(pro, checks="jlcpcb"))
-            out = pro.parent / "demo_4L_report_R0" / "03_jlcpcb"
+            out = pro.parent / "demo_4L_report_R0" / "03_fab"
             md = (out / "drc.md").read_text()
             self.assertIn("| error | track_width | rules=True | 1 |  |", md)
             self.assertIn("- warnings: 1", md)
@@ -226,7 +226,7 @@ class NothingCheckedIsNotOk(unittest.TestCase):
                                  "status": "open items", "notes": []}]}
             text = run.summary_markdown(record)
             self.assertIn("01_schematic/nets.md", text)
-            self.assertNotIn("03_jlcpcb", text)
+            self.assertNotIn("03_fab", text)
 
 
 class VersionLines(unittest.TestCase):

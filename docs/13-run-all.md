@@ -1,6 +1,6 @@
 # 13. Run every check in one go, results inside the project
 
-One command runs the schematic, DigiKey, JLCPCB, reference-plane, MCU-pin and datasheet checks and puts all
+One command runs the schematic, DigiKey, fab-rules, reference-plane, MCU-pin and datasheet checks and puts all
 results into a numbered report folder next to your `.kicad_pro`, with a full log.
 
 [← All guides](../USER_GUIDE.md) · Command: `python3 -m kicad_checker run`
@@ -28,7 +28,7 @@ board/
     ├── run.json                      ← same, machine-readable (+ SHA-256 of every design file)
     ├── 01_schematic/                 nets.md, erc.md, identification.md, owner-actions.md, description.md, ERC
     ├── 02_digikey/                   digikey.md (summary.md shows how many empty Manufacturer fields fill-manufacturer can fill)
-    ├── 03_jlcpcb/                    <board>.kicad_dru, preflight.txt, drc.md, drc.json
+    ├── 03_fab/                       <board>.kicad_dru, preflight.txt, drc.md, drc.json
     ├── 04_refplane/                  report.md, <layer>.svg
     ├── 05_mcu_pins/                  mcu-pins.md: CubeMX .ioc vs MCU nets (when the repo has one .ioc)
     └── 06_datasheets/                datasheets.md: PDF per active part (docs/ up to the repo root, cache, DigiKey link)
@@ -41,11 +41,11 @@ them.
 
 | Option | Effect |
 | --- | --- |
-| `--checks schematic,digikey` | Run only these (default: all six: schematic, digikey, jlcpcb, refplane, mcu_pins, datasheets) |
+| `--checks schematic,digikey` | Run only these (default: all six: schematic, digikey, fab, refplane, mcu_pins, datasheets; `jlcpcb` still works as the old name of `fab`) |
 | `--ioc FILE` | CubeMX file for `mcu_pins` (default: the one `.ioc` in the project/repo) |
 | `--offline` | No DigiKey requests; use the cache only |
 | `-y` | Ask nothing: refplane uses `<board>.refplane.json` if saved, otherwise its guesses (listed as "assumed" in the summary) |
-| `--tier`, `--accept` | Same as in [8. JLCPCB rules](08-jlcpcb-rules.md) |
+| `--tier`, `--accept`, `--fab`, `--class`, `--house` | Same as in [8. Fab rules](08-fab-rules.md) (default: JLCPCB profile, no design class, default house rules) |
 | `--refplane-args ...` | Extra `refplane check` flags, must be last: `--refplane-args --layers sig,gnd,gnd,sig --classes USB` |
 
 ## What it does to your project
@@ -53,9 +53,9 @@ them.
 - Reads the design files; never edits them. It checks their SHA-256 before and after and warns
   if you saved during the run.
 - Writes only the new `<project>_report_R<n>/` folder.
-- JLCPCB: rules are generated **into the report** and DRC runs on a temporary copy of the board
+- Fab rules: rules are generated **into the report** and DRC runs on a temporary copy of the board
   with those rules. Your own `<board>.kicad_dru` is not created or changed. Install the rules into
-  KiCad with `python3 -m jlcpcb_rules install` when you want them there.
+  KiCad with `python3 -m fab_rules install` when you want them there.
   The copy gets the project's `fp-lib-table` / `sym-lib-table` with `${KIPRJMOD}` pointing at
   your real project folder, so project-local footprint libraries are still found. Violations you
   excluded in KiCad are listed as a count and not added to the errors or warnings.
@@ -70,7 +70,7 @@ commit the reports.
 ## Log and secrets
 
 `run.log` has one timestamped line per printed line, tagged with the step
-(`[schematic]`, `[digikey]`, `[jlcpcb]`, `[refplane]`), plus every `kicad-cli` call with its
+(`[schematic]`, `[digikey]`, `[fab]`, `[refplane]`), plus every `kicad-cli` call with its
 exit code, duration and output, and the Python traceback of any step that crashed. Values of all
 keys named in `.env.example` are replaced with `***`.
 
@@ -88,5 +88,5 @@ schematic step produced no `circuit.json`.
 
 ## Needs
 
-`kicad-cli` (KiCad 10) on PATH for the schematic step and DRC. Without it, JLCPCB preflight and
+`kicad-cli` (KiCad 10) on PATH for the schematic step and DRC. Without it, fab preflight and
 refplane still run (refplane then uses the zone fills saved in the board).

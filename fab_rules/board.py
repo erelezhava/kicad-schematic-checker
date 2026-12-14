@@ -1,4 +1,4 @@
-"""Read the parts of a .kicad_pcb file that the JLCPCB rules depend on.
+"""Read the parts of a .kicad_pcb file that the fab rules depend on.
 
 Standard library only. The parser is a small S-expression reader, enough for
 KiCad 10 board files; it does not try to understand every token.
@@ -57,7 +57,7 @@ def _value(node, name, default=None):
     return c[1] if c is not None and len(c) > 1 else default
 
 
-# KiCad copper_finish strings -> JLC finish names
+# KiCad copper_finish strings -> finish names used in fab profiles
 _FINISH_MAP = {
     "hal snpb": "HASL",
     "hal lead-free": "HASL_LF",

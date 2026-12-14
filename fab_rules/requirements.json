@@ -1,0 +1,523 @@
+{
+  "_about": "Requirement IDs understood by fab_rules. A fab profile (fabs/*.json) gives the values its fabricator publishes; a missing optional value means that check is skipped and listed as 'not checked'. Design-class (classes/*.json) and house (house/*.json) files may set 'min', 'max' and 'min_table' IDs and the house IDs; the strictest value of all layers applies.",
+  "kinds": {
+    "min": "larger is stricter",
+    "max": "smaller is stricter",
+    "min_table": "per copper weight; each entry larger is stricter",
+    "fab": "a fact about the fabricator's process; fab profile only",
+    "cost": "where the fab's extra-cost options start; fab profile only",
+    "house": "your own practice; house file only"
+  },
+  "requirements": {
+    "annular_ring_pth.multilayer_1oz_min": {
+      "kind": "min",
+      "required": true,
+      "description": "Plated pad annular ring, 4+ layers, 1 oz"
+    },
+    "annular_ring_pth.multilayer_1oz_recommended": {
+      "kind": "min",
+      "required": false,
+      "description": "Recommended ring, 4+ layers, 1 oz"
+    },
+    "annular_ring_pth.two_layer_1oz_min": {
+      "kind": "min",
+      "required": true,
+      "description": "Plated pad annular ring, 1-2 layers, 1 oz"
+    },
+    "annular_ring_pth.two_layer_1oz_recommended": {
+      "kind": "min",
+      "required": false,
+      "description": "Recommended ring, 1-2 layers, 1 oz"
+    },
+    "annular_ring_pth.two_oz_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Plated pad annular ring with 2 oz copper"
+    },
+    "assembly.via_to_smd_pad_same_net_tented": {
+      "kind": "min",
+      "required": false,
+      "description": "Tented via ring to same-net SMD pad copper gap"
+    },
+    "backdrill.board_thickness_min": {
+      "kind": "fab",
+      "required": false,
+      "description": "Backdrill needs at least this board thickness"
+    },
+    "backdrill.hole_max": {
+      "kind": "max",
+      "required": false,
+      "description": "Backdrilled hole, maximum"
+    },
+    "backdrill.hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Backdrilled hole, minimum"
+    },
+    "backdrill.min_layers": {
+      "kind": "fab",
+      "required": false,
+      "description": "Backdrill needs at least this many layers"
+    },
+    "bga.fanout_trace_min": {
+      "kind": "fab",
+      "required": false,
+      "description": "Thinnest track the fab allows inside BGA fanouts"
+    },
+    "bga.pad_enig_below": {
+      "kind": "min",
+      "required": false,
+      "description": "BGA pads smaller than this need ENIG"
+    },
+    "bga.pad_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest BGA pad"
+    },
+    "bga.pitch_guide": {
+      "kind": "fab",
+      "required": false,
+      "description": "Fanout guidance per pitch, text"
+    },
+    "board_size.hdi_max": {
+      "kind": "fab",
+      "required": false,
+      "description": "Largest HDI board [x, y]"
+    },
+    "board_size.max": {
+      "kind": "fab",
+      "required": false,
+      "description": "Largest board [x, y] per layer count"
+    },
+    "board_size.max_note": {
+      "kind": "fab",
+      "required": false,
+      "description": "Larger size the fab mentions elsewhere (confirm)"
+    },
+    "board_size.min_fr4": {
+      "kind": "fab",
+      "required": false,
+      "description": "Smallest board [x, y]"
+    },
+    "castellated.board_min_mm": {
+      "kind": "fab",
+      "required": false,
+      "description": "Smallest board with castellated holes [x, y]"
+    },
+    "castellated.board_thickness_min": {
+      "kind": "fab",
+      "required": false,
+      "description": "Thinnest board with castellated holes"
+    },
+    "castellated.hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest castellated hole"
+    },
+    "castellated.hole_to_hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Castellated hole to hole"
+    },
+    "clearance.copper_to_routed_edge": {
+      "kind": "min",
+      "required": true,
+      "description": "Copper to a routed board edge"
+    },
+    "clearance.copper_to_vcut": {
+      "kind": "min",
+      "required": false,
+      "description": "Copper to a V-cut line"
+    },
+    "clearance.inner_pth_hole_to_copper": {
+      "kind": "min",
+      "required": false,
+      "description": "Plated hole edge to copper, inner layers"
+    },
+    "clearance.inner_via_hole_to_copper": {
+      "kind": "min",
+      "required": false,
+      "description": "Via hole edge to copper, inner layers"
+    },
+    "clearance.npth_to_track": {
+      "kind": "min",
+      "required": true,
+      "description": "Non-plated hole edge to copper"
+    },
+    "clearance.pth_to_track": {
+      "kind": "min",
+      "required": true,
+      "description": "Plated hole edge to copper, outer layers"
+    },
+    "clearance.pth_to_track_recommended": {
+      "kind": "min",
+      "required": false,
+      "description": "Recommended plated hole edge to copper"
+    },
+    "clearance.same_net_track_spacing": {
+      "kind": "min",
+      "required": false,
+      "description": "Spacing between tracks of the same net"
+    },
+    "clearance.smd_pad_to_pad_diff_net": {
+      "kind": "min",
+      "required": true,
+      "description": "SMD pad to SMD pad, different nets"
+    },
+    "clearance.via_hole_to_track": {
+      "kind": "min",
+      "required": true,
+      "description": "Via hole edge to copper"
+    },
+    "copper_oz.inner": {
+      "kind": "fab",
+      "required": false,
+      "description": "Inner copper weights, oz"
+    },
+    "copper_oz.inner_default": {
+      "kind": "fab",
+      "required": false,
+      "description": "Inner copper weight when the stackup does not say"
+    },
+    "copper_oz.inner_paid": {
+      "kind": "fab",
+      "required": false,
+      "description": "Extra-cost inner copper weights"
+    },
+    "copper_oz.outer_2L": {
+      "kind": "fab",
+      "required": false,
+      "description": "Outer copper weights on 1-2 layer boards, oz"
+    },
+    "copper_oz.outer_2L_conflict_max": {
+      "kind": "fab",
+      "required": false,
+      "description": "Lower maximum stated elsewhere by the fab"
+    },
+    "copper_oz.outer_2L_paid": {
+      "kind": "fab",
+      "required": false,
+      "description": "Of those, the extra-cost weights"
+    },
+    "copper_oz.outer_multilayer": {
+      "kind": "fab",
+      "required": false,
+      "description": "Outer copper weights on 4+ layer boards, oz"
+    },
+    "drill.max_drilled": {
+      "kind": "fab",
+      "required": false,
+      "description": "Larger holes are routed instead of drilled"
+    },
+    "drill.micro_finishes": {
+      "kind": "fab",
+      "required": false,
+      "description": "Micro drills only with these finishes"
+    },
+    "drill.micro_max_board_thickness": {
+      "kind": "fab",
+      "required": false,
+      "description": "Micro drills only up to this board thickness"
+    },
+    "drill.min_1L": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest hole on a single-layer board"
+    },
+    "drill.min_micro": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest mechanical drill under the micro-drill conditions"
+    },
+    "drill.min_multilayer": {
+      "kind": "min",
+      "required": true,
+      "description": "Smallest drilled hole on 2+ layer boards"
+    },
+    "drill.npth_min": {
+      "kind": "min",
+      "required": true,
+      "description": "Smallest non-plated hole"
+    },
+    "drill.npth_slot_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Narrowest non-plated slot"
+    },
+    "drill.pad_hole_to_hole": {
+      "kind": "min",
+      "required": false,
+      "description": "Pad hole edge to pad hole edge"
+    },
+    "drill.plated_slot_min_2L": {
+      "kind": "min",
+      "required": false,
+      "description": "Narrowest plated slot, 1-2 layer boards"
+    },
+    "drill.plated_slot_min_conflict": {
+      "kind": "fab",
+      "required": false,
+      "description": "Other plated slot minimum stated by the fab (confirm)"
+    },
+    "drill.plated_slot_min_multilayer": {
+      "kind": "min",
+      "required": false,
+      "description": "Narrowest plated slot, 4+ layer boards"
+    },
+    "drill.press_fit_max": {
+      "kind": "max",
+      "required": false,
+      "description": "Largest press-fit hole"
+    },
+    "drill.press_fit_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest press-fit hole"
+    },
+    "drill.slot_length_to_width": {
+      "kind": "min",
+      "required": false,
+      "description": "Slot length at least this many times its width"
+    },
+    "drill.via_hole_to_hole": {
+      "kind": "min",
+      "required": true,
+      "description": "Hole edge to hole edge"
+    },
+    "drill_step.rounding": {
+      "kind": "house",
+      "required": false,
+      "description": "Rounding of off-step holes (up)"
+    },
+    "drill_step.step": {
+      "kind": "house",
+      "required": false,
+      "description": "Drill tool step; holes are drilled at the next step"
+    },
+    "drill_step.via_grid_check_max": {
+      "kind": "house",
+      "required": false,
+      "description": "Check via holes up to this size against the step"
+    },
+    "finish_restrictions.hasl_not_below_thickness": {
+      "kind": "fab",
+      "required": false,
+      "description": "No HASL on boards this thin or thinner"
+    },
+    "finish_restrictions.hasl_not_hdi_from_layers": {
+      "kind": "fab",
+      "required": false,
+      "description": "No HASL on HDI boards from this layer count"
+    },
+    "finish_restrictions.osp_not_single_sided": {
+      "kind": "fab",
+      "required": false,
+      "description": "No OSP on single-sided boards"
+    },
+    "finish_restrictions.plated_edge_requires": {
+      "kind": "fab",
+      "required": false,
+      "description": "Finish required for plated edges"
+    },
+    "hdi.buried_hole_extreme_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Buried via hole, extra-cost minimum"
+    },
+    "hdi.buried_hole_max": {
+      "kind": "max",
+      "required": false,
+      "description": "Buried via hole, maximum"
+    },
+    "hdi.buried_hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Buried via hole, standard minimum"
+    },
+    "hdi.laser_blind_hole_max": {
+      "kind": "max",
+      "required": false,
+      "description": "Laser blind/micro via hole, maximum"
+    },
+    "hdi.laser_blind_hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Laser blind/micro via hole, minimum"
+    },
+    "hdi.min_layers": {
+      "kind": "fab",
+      "required": false,
+      "description": "HDI vias need at least this many layers"
+    },
+    "layers.allowed": {
+      "kind": "fab",
+      "required": true,
+      "description": "Copper layer counts the fab builds"
+    },
+    "layers.review_above": {
+      "kind": "fab",
+      "required": false,
+      "description": "Above this layer count the fab wants the stackup reviewed"
+    },
+    "material": {
+      "kind": "fab",
+      "required": false,
+      "description": "Base material the capability data is for"
+    },
+    "silkscreen.line_width_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Silkscreen line and text stroke width"
+    },
+    "silkscreen.pad_to_silk": {
+      "kind": "min",
+      "required": false,
+      "description": "Silkscreen to pad"
+    },
+    "silkscreen.text_height_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Silkscreen text height"
+    },
+    "silkscreen.text_width_to_height": {
+      "kind": "max",
+      "required": false,
+      "description": "Text height at most this many times the stroke width"
+    },
+    "smd_pad_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest SMD pad side"
+    },
+    "soldermask.colors": {
+      "kind": "fab",
+      "required": false,
+      "description": "Mask colours offered"
+    },
+    "soldermask.dam_1oz": {
+      "kind": "min",
+      "required": true,
+      "description": "Mask dam (web) between pads, 1 oz copper"
+    },
+    "soldermask.dam_1oz_black_white": {
+      "kind": "min",
+      "required": false,
+      "description": "Mask dam, 1 oz, black or white mask"
+    },
+    "soldermask.dam_2oz": {
+      "kind": "min",
+      "required": false,
+      "description": "Mask dam, 2 oz copper"
+    },
+    "thickness.max": {
+      "kind": "fab",
+      "required": true,
+      "description": "Thickest finished board, mm"
+    },
+    "thickness.max_conflict": {
+      "kind": "fab",
+      "required": false,
+      "description": "Lower maximum stated elsewhere by the fab (confirm before ordering)"
+    },
+    "thickness.min": {
+      "kind": "fab",
+      "required": true,
+      "description": "Thinnest finished board, mm"
+    },
+    "thickness.standard": {
+      "kind": "fab",
+      "required": false,
+      "description": "Standard thicknesses; others are flagged"
+    },
+    "thickness.thick_from": {
+      "kind": "fab",
+      "required": false,
+      "description": "Boards from this thickness need thick_min_layers"
+    },
+    "thickness.thick_min_layers": {
+      "kind": "fab",
+      "required": false,
+      "description": "Minimum layer count for thick boards"
+    },
+    "trace_space.multilayer_inner": {
+      "kind": "min_table",
+      "required": true,
+      "description": "Min track width = min spacing, inner layers, per inner oz"
+    },
+    "trace_space.multilayer_outer": {
+      "kind": "min_table",
+      "required": true,
+      "description": "Min track width = min spacing, outer layers of 4+ layer boards, per outer oz"
+    },
+    "trace_space.two_layer_outer": {
+      "kind": "min_table",
+      "required": true,
+      "description": "Min track width = min spacing, outer layers of 1-2 layer boards, per outer oz"
+    },
+    "via.diameter_min": {
+      "kind": "min",
+      "required": true,
+      "description": "Smallest via pad diameter (standard process)"
+    },
+    "via.diameter_over_hole_min": {
+      "kind": "min",
+      "required": true,
+      "description": "Via diameter minus hole, minimum (twice the annular ring)"
+    },
+    "via.diameter_over_hole_preferred": {
+      "kind": "min",
+      "required": false,
+      "description": "Via diameter minus hole, recommended"
+    },
+    "via.free_hole_min": {
+      "kind": "cost",
+      "required": false,
+      "description": "Smaller via holes cost extra"
+    },
+    "via.free_small_hole_below": {
+      "kind": "cost",
+      "required": false,
+      "description": "Via holes below this cost extra unless the diameter is large enough"
+    },
+    "via.free_small_hole_diameter_min": {
+      "kind": "cost",
+      "required": false,
+      "description": "Diameter that keeps small via holes at no extra cost"
+    },
+    "via.hole_min": {
+      "kind": "min",
+      "required": true,
+      "description": "Smallest via hole (standard process)"
+    },
+    "via.micro_diameter_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest via diameter under the micro-drill conditions"
+    },
+    "via.micro_hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest via hole under the micro-drill conditions"
+    },
+    "via.plugged_hole_max": {
+      "kind": "max",
+      "required": false,
+      "description": "Largest via hole that can be mask-plugged"
+    },
+    "via.via_in_pad_free_from_layers": {
+      "kind": "cost",
+      "required": false,
+      "description": "Via-in-pad is included from this layer count"
+    },
+    "via.via_in_pad_hole_max": {
+      "kind": "max",
+      "required": false,
+      "description": "Largest filled via-in-pad hole"
+    },
+    "via.via_in_pad_hole_min": {
+      "kind": "min",
+      "required": false,
+      "description": "Smallest filled via-in-pad hole"
+    }
+  }
+}

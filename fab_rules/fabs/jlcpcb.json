@@ -1,7 +1,13 @@
 {
-  "_about": "JLCPCB rigid FR-4 PCB capabilities. Single source of truth for the generated KiCad rules. Edit numbers here, then regenerate. Values in mm unless the key says otherwise.",
-  "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
-  "snapshot": "2026-10-25",
+  "fab": {
+    "id": "jlcpcb",
+    "name": "JLCPCB",
+    "short": "JLC",
+    "preset_prefix": "jlc",
+    "about": "JLCPCB rigid FR-4 PCB capabilities. Values in mm unless the key says otherwise. Edit numbers here, then regenerate the presets.",
+    "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
+    "snapshot": "2026-10-25"
+  },
   "material": "FR-4",
   "layers": {
     "allowed": [
@@ -121,12 +127,6 @@
     "via_hole_to_hole": 0.2,
     "pad_hole_to_hole": 0.45
   },
-  "drill_step": {
-    "_source": "Fab practice stated by Erekle (drill tools in 0.05 mm steps, size rounded UP). Not published on the JLC capability page.",
-    "step": 0.05,
-    "rounding": "up",
-    "via_grid_check_max": 0.6
-  },
   "via": {
     "hole_min": 0.15,
     "diameter_min": 0.25,
@@ -202,7 +202,9 @@
       "0.65": "dog-bone on outer rows, selective via-in-pad on inner rows",
       "0.5": "via-in-pad (filled + capped) or HDI",
       "0.4": "microvia / HDI escape"
-    }
+    },
+    "fanout_trace_min": 0.0762,
+    "_fanout_note": "JLC allows 3 mil (0.0762 mm) traces inside BGA fanouts on multilayer boards."
   },
   "smd_pad_min": 0.25,
   "board_size": {
@@ -248,9 +250,5 @@
     "hasl_not_hdi_from_layers": 6,
     "osp_not_single_sided": true,
     "plated_edge_requires": "ENIG"
-  },
-  "assembly": {
-    "_about": "Assembly practice used by the preflight, not a JLC-published limit. JLC publishes no same-net via-to-pad rule; this is the minimum copper gap from a tented via ring to an SMD pad of the same net.",
-    "via_to_smd_pad_same_net_tented": 0.1
   }
 }

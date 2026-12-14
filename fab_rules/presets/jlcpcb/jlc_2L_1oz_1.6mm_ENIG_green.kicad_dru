@@ -1,17 +1,24 @@
-# >>> JLCPCB RULES BEGIN (generated, do not edit inside this block)
+# >>> FAB RULES BEGIN (generated, do not edit inside this block)
 (version 1)
 
 # JLCPCB design rules for KiCad 10
-# Profile : 2 layers, outer 2 oz, 1.6 mm, finish HASL_LF, green mask
+# Profile : 2 layers, outer 1 oz, 1.6 mm, finish ENIG, green mask
 # Tier    : tiered (error = beyond JLC limits, warning = paid option / recommendation)
 # Accepted paid options: none
 # Source  : https://jlcpcb.com/capabilities/pcb-capabilities (snapshot 2026-10-25)
-# Generated 2026-10-25 by jlcpcb_rules. Regenerate after changing the stackup.
+# Design class: none
+# House rules : House rules (default.json): 4 values
+# Values not from the fab profile:
+#   assembly.via_to_smd_pad_same_net_tented = 0.1 (House)
+#   drill_step.rounding = up (House)
+#   drill_step.step = 0.05 (House)
+#   drill_step.via_grid_check_max = 0.6 (House)
+# Generated 2026-12-14 by fab_rules (fab profile 'jlcpcb'). Regenerate after changing the stackup.
 #
 # Set Board Setup > Design Rules > Constraints to at least these values so the
 # router uses them:
-#   Minimum clearance                0.16 mm
-#   Minimum track width              0.16 mm
+#   Minimum clearance                0.1 mm
+#   Minimum track width              0.1 mm
 #   Minimum through hole             0.15 mm
 #   Minimum via diameter             0.25 mm
 #   Minimum via hole                 0.15 mm
@@ -19,7 +26,7 @@
 #   Minimum hole to hole             0.2 mm
 #   Copper to hole clearance         0.2 mm
 #   Copper to edge clearance         0.2 mm
-#   Solder mask minimum web width    0.2 mm
+#   Solder mask minimum web width    0.1 mm
 #   Minimum text height              1 mm
 #   Minimum text thickness           0.15 mm
 #
@@ -27,32 +34,32 @@
 # Netclass clearances are kept: JLC copper spacing is a separate physical_clearance
 # check. Put stricter rules of your own BELOW the END marker; later rules win.
 #
-# Not checkable with KiCad rules (see 'python3 -m jlcpcb_rules preflight'):
+# Not checkable with KiCad rules (see 'python3 -m fab_rules preflight'):
 #   board size, thickness, layer count, finish/copper options, V-cut copper
 #   clearance, same-net track spacing, impedance, gold fingers.
-# jlc-profile: {"accept":[],"finish":"HASL_LF","inner_oz":0.5,"layers":2,"mask_color":"green","outer_oz":2,"thickness":1.6,"tier":"tiered","via_cap_default":false,"via_fill_default":false}
+# fab-profile: {"accept":[],"design_class":null,"fab":"jlcpcb","finish":"ENIG","house":"default","inner_oz":0.5,"layers":2,"mask_color":"green","outer_oz":1,"thickness":1.6,"tier":"tiered","via_cap_default":false,"via_fill_default":false}
 
 #------------------------------------------------------------------------------
 # Copper: track width and clearance (different nets)
 #------------------------------------------------------------------------------
 
-(rule "JLC track: outer min width 0.16mm (2oz 1-2 layer)"
+(rule "JLC track: outer min width 0.1mm (1oz 1-2 layer)"
     (severity error)
     (layer outer)
-    (constraint track_width (min 0.16mm)))
+    (constraint track_width (min 0.1mm)))
 
 # physical_clearance (not clearance) so your netclass clearances still apply.
-(rule "JLC clearance: outer copper min 0.16mm (2oz 1-2 layer)"
+(rule "JLC clearance: outer copper min 0.1mm (1oz 1-2 layer)"
     (severity error)
     (layer outer)
     (condition "A.NetName != B.NetName")
-    (constraint physical_clearance (min 0.16mm)))
+    (constraint physical_clearance (min 0.1mm)))
 
-(rule "JLC clearance: SMD pad to SMD pad min 0.16mm"
+(rule "JLC clearance: SMD pad to SMD pad min 0.15mm"
     (severity error)
     (layer outer)
     (condition "A.NetName != B.NetName && A.Pad_Type == 'SMD' && B.Pad_Type == 'SMD'")
-    (constraint physical_clearance (min 0.16mm)))
+    (constraint physical_clearance (min 0.15mm)))
 
 #------------------------------------------------------------------------------
 # Drilling: hole and slot sizes
@@ -143,12 +150,12 @@
     (constraint assertion "A.Diameter - A.Hole >= 0.15mm"))
 
 # Drill tools come in 0.05mm steps; e.g. 0.16 mm is drilled at 0.2 mm.
-(rule "JLC drill: via hole off the 0.05mm drill step (drilled at the next step up)"
+(rule "House drill: via hole off the 0.05mm drill step (drilled at the next step up)"
     (severity warning)
     (condition "A.Type == 'Via' && A.Hole <= 0.6mm")
     (constraint assertion "(A.Hole > 0.0995mm && A.Hole < 0.1005mm) || (A.Hole > 0.1495mm && A.Hole < 0.1505mm) || (A.Hole > 0.1995mm && A.Hole < 0.2005mm) || (A.Hole > 0.2495mm && A.Hole < 0.2505mm) || (A.Hole > 0.2995mm && A.Hole < 0.3005mm) || (A.Hole > 0.3495mm && A.Hole < 0.3505mm) || (A.Hole > 0.3995mm && A.Hole < 0.4005mm) || (A.Hole > 0.4495mm && A.Hole < 0.4505mm) || (A.Hole > 0.4995mm && A.Hole < 0.5005mm) || (A.Hole > 0.5495mm && A.Hole < 0.5505mm) || (A.Hole > 0.5995mm && A.Hole < 0.6005mm)"))
 
-(rule "JLC drill: via ring below 0.05mm once the hole is rounded up to the next step"
+(rule "House drill: via ring below 0.05mm once the hole is rounded up to the next step"
     (severity error)
     (condition "A.Type == 'Via' && A.Hole <= 0.6mm")
     (constraint assertion "!((A.Hole > 0.1005mm && A.Hole < 0.1495mm && A.Diameter - 0.15mm < 0.1mm) || (A.Hole > 0.1505mm && A.Hole < 0.1995mm && A.Diameter - 0.2mm < 0.1mm) || (A.Hole > 0.2005mm && A.Hole < 0.2495mm && A.Diameter - 0.25mm < 0.1mm) || (A.Hole > 0.2505mm && A.Hole < 0.2995mm && A.Diameter - 0.3mm < 0.1mm) || (A.Hole > 0.3005mm && A.Hole < 0.3495mm && A.Diameter - 0.35mm < 0.1mm) || (A.Hole > 0.3505mm && A.Hole < 0.3995mm && A.Diameter - 0.4mm < 0.1mm) || (A.Hole > 0.4005mm && A.Hole < 0.4495mm && A.Diameter - 0.45mm < 0.1mm) || (A.Hole > 0.4505mm && A.Hole < 0.4995mm && A.Diameter - 0.5mm < 0.1mm) || (A.Hole > 0.5005mm && A.Hole < 0.5495mm && A.Diameter - 0.55mm < 0.1mm) || (A.Hole > 0.5505mm && A.Hole < 0.5995mm && A.Diameter - 0.6mm < 0.1mm))"))
@@ -185,10 +192,16 @@
     (condition "A.Type == 'Via'")
     (constraint annular_width (min 0.05mm)))
 
-(rule "JLC PTH: annular ring min 0.254mm"
+(rule "JLC PTH: annular ring min 0.18mm"
     (severity error)
     (condition "A.Type == 'Pad' && A.isPlated()")
-    (constraint annular_width (min 0.254mm)))
+    (constraint annular_width (min 0.18mm)))
+
+# Approximation: assumes the hole is centred in the pad.
+(rule "JLC recommended: PTH annular ring >= 0.25mm"
+    (severity warning)
+    (condition "A.Type == 'Pad' && A.isPlated() && A.Pad_Shape != 'Custom' && A.Hole_Size_X == A.Hole_Size_Y")
+    (constraint assertion "A.Size_X - A.Hole_Size_X >= 0.5mm && A.Size_Y - A.Hole_Size_Y >= 0.5mm"))
 
 #------------------------------------------------------------------------------
 # Hole spacing and hole-to-copper clearance
@@ -249,12 +262,6 @@
     (condition "A.Type == 'Pad' && A.Fabrication_Property == 'BGA pad' && A.Pad_Shape != 'Custom'")
     (constraint assertion "A.Size_X >= 0.2mm && A.Size_Y >= 0.2mm"))
 
-# Finish is HASL_LF; regenerate with ENIG to allow 0.2mm-0.25mm BGA pads.
-(rule "JLC BGA: pads under 0.25mm need ENIG"
-    (severity error)
-    (condition "A.Type == 'Pad' && A.Fabrication_Property == 'BGA pad' && A.Pad_Shape != 'Custom'")
-    (constraint assertion "A.Size_X >= 0.25mm && A.Size_Y >= 0.25mm"))
-
 # Flags pads where BOTH sides are under the JLC minimum SMD pad.
 (rule "JLC pad: SMD pad smaller than 0.25mm x 0.25mm"
     (severity warning)
@@ -266,9 +273,9 @@
 #------------------------------------------------------------------------------
 
 # Below this JLC opens the mask between the pads (no dam = bridge risk).
-(rule "JLC mask: dam (web) min 0.2mm (2oz), narrower dams are removed"
+(rule "JLC mask: dam (web) min 0.1mm (1oz green), narrower dams are removed"
     (severity warning)
-    (constraint solder_mask_sliver (min 0.2mm)))
+    (constraint solder_mask_sliver (min 0.1mm)))
 
 #------------------------------------------------------------------------------
 # Silkscreen (legibility; JLC prints but may lose detail)
@@ -300,7 +307,7 @@
     (condition "A.Type == 'Pad' || B.Type == 'Pad'")
     (constraint silk_clearance (min 0.15mm)))
 
-# <<< JLCPCB RULES END
+# <<< FAB RULES END
 
-# Your own rules go below this line. They are kept when the JLC block is regenerated
-# and, being later in the file, they override the JLC rules for the items they match.
+# Your own rules go below this line. They are kept when the fab block is regenerated
+# and, being later in the file, they override the generated rules for the items they match.

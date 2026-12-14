@@ -8,8 +8,10 @@ and `run.json`.
 Steps (choose with --checks):
   schematic  extract: Manufacturer/MPN/Description audit, ERC        -> 01_schematic/
   digikey    digikey-fetch (if keys and not --offline) + digikey-check -> 02_digikey/
-  jlcpcb     JLC rules generated for this stackup, preflight, and DRC with those rules on a
-             temporary copy (the project's own .kicad_dru is never written) -> 03_jlcpcb/
+  fab        fab rules generated for this stackup (fab profile, default JLCPCB, plus optional
+             design class and house rules), preflight, and DRC with those rules on a temporary
+             copy (the project's own .kicad_dru is never written) -> 03_fab/
+             ('jlcpcb' is accepted as the old name of this step)
   refplane   reference-plane check (uses <board>.refplane.json when saved) -> 04_refplane/
   mcu_pins   STM32CubeMX .ioc pin configuration vs the MCU's schematic nets  -> 05_mcu_pins/
   datasheets datasheet PDF per active part: project docs, cache, DigiKey link -> 06_datasheets/
@@ -40,8 +42,9 @@ from . import credentials, erc_triage
 from .core import digest, read_json, write_json
 from .paths import CHECKER_ROOT, search_folders
 
-STEPS = ("schematic", "digikey", "jlcpcb", "refplane", "mcu_pins", "datasheets")
-FOLDERS = {"schematic": "01_schematic", "digikey": "02_digikey", "jlcpcb": "03_jlcpcb", "refplane": "04_refplane",
+STEPS = ("schematic", "digikey", "fab", "refplane", "mcu_pins", "datasheets")
+STEP_ALIASES = {"jlcpcb": "fab"}  # old step name
+FOLDERS = {"schematic": "01_schematic", "digikey": "02_digikey", "fab": "03_fab", "refplane": "04_refplane",
            "mcu_pins": "05_mcu_pins", "datasheets": "06_datasheets"}
 EXIT_TEXT = {0: "ok", 1: "fail", 2: "open items", 3: "error", None: "not run"}
 
@@ -281,30 +284,45 @@ def environment_keys() -> bool:
     return all(credentials.get(n) for n in ("DIGIKEY_CLIENT_ID", "DIGIKEY_CLIENT_SECRET"))
 
 
-def step_jlcpcb(ctx) -> tuple[int, list[str]]:
-    from jlcpcb_rules import cli as jcli, preflight
-    from jlcpcb_rules.board import read_board
+def step_fab(ctx) -> tuple[int, list[str]]:
+    from fab_rules import cli as fcli, preflight
+    from fab_rules.board import read_board
     pcb = ctx["pro"].with_suffix(".kicad_pcb")
     if not pcb.is_file():
         raise ValueError(f"no board file {pcb.name}")
-    out = ctx["root"] / FOLDERS["jlcpcb"]
+    out = ctx["root"] / FOLDERS["fab"]
     out.mkdir()
     rules = out / f"{pcb.stem}.kicad_dru"
-    jlc_args = ["--tier", ctx["tier"]] + (["--accept", ctx["accept"]] if ctx["accept"] else [])
-    print(f"$ python3 -m jlcpcb_rules generate --board {pcb} -o {rules} {' '.join(jlc_args)}")
-    jcli.main(["generate", "--board", str(pcb), "-o", str(rules), *jlc_args])
+    layer_args = []
+    for flag, key in (("--fab", "fab"), ("--class", "design_class"), ("--house", "house")):
+        if ctx.get(key):
+            layer_args += [flag, ctx[key]]
+    fab_args = ["--tier", ctx["tier"]] + (["--accept", ctx["accept"]] if ctx["accept"] else []) + layer_args
+    print(f"$ python3 -m fab_rules generate --board {pcb} -o {rules} {' '.join(fab_args)}")
+    fcli.main(["generate", "--board", str(pcb), "-o", str(rules), *fab_args])
     # preflight: board-level checks; staleness is judged against the rules installed in the project
-    p = jcli._profile(jcli.argparse.Namespace(layers=None, outer_oz=None, inner_oz=None, thickness=None, finish=None,
-                                              mask_color=None, tier=ctx["tier"], accept=ctx["accept"]), pcb)
-    findings = preflight.run(read_board(pcb), p, rules_path=pcb.with_suffix(".kicad_dru"))
-    text = preflight.format_text(findings, p)
+    p = fcli._profile(fcli.argparse.Namespace(layers=None, outer_oz=None, inner_oz=None, thickness=None, finish=None,
+                                              mask_color=None, tier=ctx["tier"], accept=ctx["accept"],
+                                              fab=ctx.get("fab"), design_class=ctx.get("design_class"),
+                                              house=ctx.get("house")), pcb)
+    caps = p.rules()
+    findings = preflight.run(read_board(pcb), p, caps, rules_path=pcb.with_suffix(".kicad_dru"))
+    text = preflight.format_text(findings, p, caps)
     print(text)
     (out / "preflight.txt").write_text(text + "\n", encoding="utf-8")
     write_json(out / "preflight.json", {"board": str(pcb), "profile": json.loads(p.to_json()),
-                                        "detected": p.notes, "findings": preflight.to_dicts(findings)})
+                                        "detected": p.notes, "layers": preflight.layers_json(caps),
+                                        "findings": preflight.to_dicts(findings)})
     sev = Counter(f.severity for f in findings)
-    notes = [f"preflight: {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings",
-             f"rules for this stackup: {rules.name} (install with `python3 -m jlcpcb_rules install` when you want them in KiCad)"]
+    m = caps["_meta"]
+    notes = [f"fab profile {m['fab']['name']}; design class "
+             + next((x["name"] for x in m["layers"] if x["kind"] == "class"), "none")
+             + "; house rules " + next((x["name"] for x in m["layers"] if x["kind"] == "house"), "none"),
+             f"preflight: {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings",
+             f"rules for this stackup: {rules.name} (install with `python3 -m fab_rules install` when you want them in KiCad)"]
+    if m["not_checked"]:
+        notes.append(f"{len(m['not_checked'])} requirements not checked: the fab profile does not publish them "
+                     "(list in preflight.txt)")
     code = 1 if sev.get("error") else 0
     drc_code, drc_notes = _drc(pcb, rules, out)
     return max(code, drc_code), notes + drc_notes
@@ -314,7 +332,7 @@ PROJECT_TABLES = ("fp-lib-table", "sym-lib-table")
 
 
 def copy_for_drc(pcb: Path, rules: Path, tmp: Path) -> Path:
-    """Copy what DRC needs into `tmp` and put the JLC rules next to the copy.
+    """Copy what DRC needs into `tmp` and put the generated fab rules next to the copy.
 
     The project's library tables come along with ${KIPRJMOD} replaced by the real project
     folder, so project-local footprint libraries still resolve from the temporary copy and
@@ -369,7 +387,7 @@ def _drc(pcb: Path, rules: Path, out: Path) -> tuple[int, list[str]]:
         return 3, ["DRC failed: kicad-cli wrote no report, see run.log"]
     summary = summarize_drc(read_json(out / "drc.json"))
     rows, worst, sev, unconnected = summary["rows"], summary["worst"], summary["severity"], summary["unconnected"]
-    lines = ["# DRC with JLCPCB rules", "",
+    lines = ["# DRC with the generated fab rules", "",
              f"Board: `{pcb.name}`, rules: `{rules.name}` (applied to a temporary copy; the project was not changed).", "",
              f"- errors: {sev.get('error', 0)}", f"- warnings: {sev.get('warning', 0)}", f"- unconnected items: {unconnected}"]
     if summary["excluded"]:
@@ -382,7 +400,7 @@ def _drc(pcb: Path, rules: Path, out: Path) -> tuple[int, list[str]]:
     (out / "drc.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"DRC: {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, {unconnected} unconnected")
     code = 1 if sev.get("error") else 2 if (sev.get("warning") or unconnected) else 0
-    return code, [f"DRC (JLC rules): {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, {unconnected} unconnected"
+    return code, [f"DRC (fab rules): {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, {unconnected} unconnected"
                   + (f", {summary['excluded']} excluded" if summary["excluded"] else "")]
 
 
@@ -491,7 +509,7 @@ def step_datasheets(ctx) -> tuple[int, list[str]]:
     return (0 if not missing and not unchecked else 2), notes
 
 
-RUNNERS = {"schematic": step_schematic, "digikey": step_digikey, "jlcpcb": step_jlcpcb, "refplane": step_refplane,
+RUNNERS = {"schematic": step_schematic, "digikey": step_digikey, "fab": step_fab, "refplane": step_refplane,
            "mcu_pins": step_mcu_pins, "datasheets": step_datasheets}
 
 
@@ -499,7 +517,8 @@ RUNNERS = {"schematic": step_schematic, "digikey": step_digikey, "jlcpcb": step_
 
 def run(args) -> int:
     pro = find_project(args.project)
-    checks = [c.strip() for c in args.checks.split(",") if c.strip()]
+    checks = [STEP_ALIASES.get(c.strip(), c.strip()) for c in args.checks.split(",") if c.strip()]
+    checks = list(dict.fromkeys(checks))
     unknown = [c for c in checks if c not in STEPS]
     if unknown:
         raise ValueError(f"unknown checks {unknown}; choose from {','.join(STEPS)}")
@@ -519,7 +538,10 @@ def run(args) -> int:
               "checks": checks, "environment": env,
               "inputs": {str(p): digest(p) for p in inputs}, "steps": []}
     ctx = {"pro": pro, "root": root, "offline": args.offline, "yes": args.yes, "tier": args.tier,
-           "no_project_datasheets": getattr(args, "no_project_datasheets", False), "accept": args.accept, "refplane_args": args.refplane_args or [], "ioc": args.ioc}
+           "no_project_datasheets": getattr(args, "no_project_datasheets", False), "accept": args.accept,
+           "fab": getattr(args, "fab", None), "design_class": getattr(args, "design_class", None),
+           "house": getattr(args, "house", None),
+           "refplane_args": args.refplane_args or [], "ioc": args.ioc}
     old_out, old_err = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = _Tee(old_out, runlog, "out"), _Tee(old_err, runlog, "err")
     try:
@@ -579,7 +601,7 @@ def run(args) -> int:
 
 LOOK_FIRST = {"schematic": "`01_schematic/nets.md` (open connections), `identification.md` (grouped by MPN), then `owner-actions.md`",
               "digikey": "`02_digikey/digikey.md`",
-              "jlcpcb": "`03_jlcpcb/drc.md` and `preflight.txt`",
+              "fab": "`03_fab/drc.md` and `preflight.txt`",
               "refplane": "`04_refplane/report.md` (+ `.svg` per layer)",
               "mcu_pins": "`05_mcu_pins/mcu-pins.md`",
               "datasheets": "`06_datasheets/datasheets.md`"}
@@ -620,8 +642,12 @@ def add_command(sub) -> None:
     c.add_argument("--no-project-datasheets", action="store_true",
                    help="do not copy datasheets into <project>/datasheets/ (default: copy, and list missing ones in "
                         "datasheets/missed/MISSED.md)")
-    c.add_argument("--tier", default="tiered", choices=("tiered", "standard", "advanced"), help="JLC rule strictness")
-    c.add_argument("--accept", default="", help="JLC paid options you accept: small_via,hdi,via_in_pad,backdrill")
+    c.add_argument("--tier", default="tiered", choices=("tiered", "standard", "advanced"), help="fab rule strictness")
+    c.add_argument("--accept", default="", help="paid fab options you accept: small_via,hdi,via_in_pad,backdrill")
+    c.add_argument("--fab", help="fab profile for the fab check: an id from `python3 -m fab_rules fabs` or a .json "
+                                 "(default jlcpcb)")
+    c.add_argument("--class", dest="design_class", help="design class for the fab check: 2, 3 or a .json (default none)")
+    c.add_argument("--house", help="house rules for the fab check: default, none or a .json (default: default)")
     c.add_argument("--ioc", help="STM32CubeMX .ioc for the mcu_pins check (default: the one .ioc in the project/repo)")
     c.add_argument("--refplane-args", nargs=argparse.REMAINDER,
                    help="extra refplane check flags, must come last, e.g. --refplane-args --layers sig,gnd,gnd,sig")

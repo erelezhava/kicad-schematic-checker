@@ -1,4 +1,4 @@
-"""Offline tests for jlcpcb_rules (KiCad 10 custom rules generated from JLCPCB capabilities)."""
+"""Offline tests for fab_rules (KiCad 10 custom rules from a fab profile; JLCPCB is the reference profile)."""
 
 import contextlib
 import io
@@ -7,12 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jlcpcb_rules import Profile, load_capabilities, render, render_file
-from jlcpcb_rules import preflight
-from jlcpcb_rules.board import parse_sexpr, read_board, thickness_to_oz
-from jlcpcb_rules.cli import main
-from jlcpcb_rules.generator import BEGIN_MARK, END_MARK, read_profile_line, split_existing
-from jlcpcb_rules.profile import profile_from_board
+from fab_rules import Profile, load_capabilities, render, render_file
+from fab_rules import preflight
+from fab_rules.board import parse_sexpr, read_board, thickness_to_oz
+from fab_rules.cli import main
+from fab_rules.generator import BEGIN_MARK, END_MARK, read_profile_line, split_existing
+from fab_rules.profile import profile_from_board
 
 FIXTURE = Path(__file__).parent / "fixtures" / "jlcpcb" / "castellated_4L.kicad_pcb"
 
@@ -456,3 +456,195 @@ class OperatorPrecedenceTests(unittest.TestCase):
                     else:
                         stack[-1].append(tok)
                 self.assertFalse("&&" in stack[0] and "||" in stack[0], e)
+
+
+# --------------------------------------------------------------------------- rule layers
+
+import json as _json  # noqa: E402
+
+import fab_rules  # noqa: E402
+from fab_rules import layers as fab_layers  # noqa: E402
+from fab_rules.generator import OLD_MARKS  # noqa: E402
+
+REQUIRED_ONLY = {
+    "fab": {"id": "minimal", "name": "Minimal Fab", "short": "MinFab"},
+    "layers": {"allowed": [2, 4]},
+    "thickness": {"min": 0.8, "max": 2.0},
+    "trace_space": {"two_layer_outer": {"1": 0.15}, "multilayer_outer": {"1": 0.13},
+                    "multilayer_inner": {"0.5": 0.13}},
+    "clearance": {"smd_pad_to_pad_diff_net": 0.2, "via_hole_to_track": 0.25, "pth_to_track": 0.3,
+                  "npth_to_track": 0.25, "copper_to_routed_edge": 0.3},
+    "drill": {"min_multilayer": 0.2, "npth_min": 0.6, "via_hole_to_hole": 0.25},
+    "via": {"hole_min": 0.2, "diameter_min": 0.4, "diameter_over_hole_min": 0.2},
+    "annular_ring_pth": {"two_layer_1oz_min": 0.2, "multilayer_1oz_min": 0.18},
+    "soldermask": {"dam_1oz": 0.12},
+}
+
+
+def _write(tmp, name, data):
+    path = Path(tmp) / name
+    path.write_text(_json.dumps(data))
+    return str(path)
+
+
+class RuleLayerTests(unittest.TestCase):
+    def test_house_values_are_labelled_house(self):
+        text = render(Profile(layers=4, finish="ENIG"), today="2026-01-01")
+        self.assertIn('(rule "House drill: via hole off the 0.05mm drill step', text)
+        self.assertIn("# House rules : House rules (default.json): 4 values", text)
+        self.assertIn("#   drill_step.step = 0.05 (House)", text)
+        self.assertIn('(rule "JLC via: hole min 0.15mm"', text)
+
+    def test_without_house_rules_the_house_checks_are_gone(self):
+        text = render(Profile(layers=4, finish="ENIG", house="none"), today="2026-01-01")
+        self.assertNotIn("drill step", text)
+        self.assertIn("# House rules : none", text)
+        caps = load_capabilities(house=None)
+        info = read_board(FIXTURE)
+        found = preflight.run(info, profile_from_board(info, house="none"), caps)
+        self.assertFalse([f for f in found if f.code == "drill_step"])
+        self.assertTrue(any("not checked, no house rule" in f.message for f in found if f.code == "via_pad"))
+
+    def test_class_file_tightens_and_relabels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cls = _write(tmp, "c3.json", {"layer": {"name": "IPC Class 3 (test)", "short": "IPC C3"},
+                                          "via": {"hole_min": 0.2},
+                                          "annular_ring_pth": {"multilayer_1oz_min": 0.1},
+                                          "trace_space": {"multilayer_inner": {"0.5": 0.1, "3": 0.5}}})
+            p = Profile(layers=4, finish="ENIG", design_class=cls)
+            text = render(p, today="2026-01-01")
+        self.assertIn('(rule "IPC C3 via: hole min 0.2mm"', text)
+        self.assertIn("(constraint hole_size (min 0.2mm))", text)
+        # Looser than the fab: the fab value stays, and the header says so.
+        self.assertIn('(rule "JLC PTH: annular ring min 0.15mm"', text)
+        self.assertIn("IPC C3 annular_ring_pth.multilayer_1oz_min = 0.1 is looser than JLC 0.15", text)
+        # A table entry: the 0.5 oz inner limit rises; the 3 oz entry is ignored (JLC does not offer 3 oz).
+        self.assertIn('(rule "IPC C3 track: inner min width 0.1mm (0.5oz)"', text)
+        self.assertIn('(rule "JLC track: outer min width 0.09mm', text)
+        self.assertIn("#   trace_space.multilayer_inner[0.5] = 0.1 (IPC C3)", text)
+        self.assertIn("2 stricter than the fab's", text)
+
+    def test_shipped_class_files_are_empty_and_say_so(self):
+        for n in ("2", "3"):
+            text = render(Profile(layers=2, finish="ENIG", design_class=n), today="2026-01-01")
+            self.assertIn(f"IPC Class {n} (ipc-class{n}.json): no values entered yet, no effect", text)
+
+    def test_layer_files_are_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for data, message in (({"via": {"hole_mni": 0.2}}, "unknown requirement IDs"),
+                                  ({"layers": {"allowed": [2]}}, "belong in a fab profile only"),
+                                  ({"drill_step": {"step": 0.1}}, "house-rule IDs")):
+                with self.subTest(message):
+                    with self.assertRaisesRegex(ValueError, message):
+                        fab_layers.load_rules("jlcpcb", _write(tmp, "c.json", data), None)
+            bad_fab = dict(REQUIRED_ONLY, via={"hole_min": 0.2, "diameter_min": 0.4})
+            with self.assertRaisesRegex(ValueError, r"required requirement IDs missing: \['via.diameter_over_hole_min'\]"):
+                fab_layers.load_rules(_write(tmp, "f.json", bad_fab), None, None)
+            with self.assertRaisesRegex(ValueError, "unknown fab"):
+                fab_layers.load_rules("nofab", None, None)
+
+    def test_every_jlc_id_is_in_the_schema(self):
+        caps = load_capabilities()
+        self.assertEqual(caps["_meta"]["fab"]["id"], "jlcpcb")
+        self.assertEqual(caps["_meta"]["not_checked"], [])  # JLC publishes every requirement we know
+
+    def test_minimal_fab_profile_works_and_lists_what_is_not_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fab = _write(tmp, "minimal.json", REQUIRED_ONLY)
+            p = Profile(layers=4, finish="ENIG", fab=fab, house="none")
+            text = render_file(p, today="2026-01-01")
+            info = read_board(FIXTURE)
+            pf = profile_from_board(info, fab=fab, house="none")
+            caps = pf.rules()
+            found = preflight.run(info, pf, caps)
+            report = preflight.format_text(found, pf, caps)
+            self.assertTrue(p.key().startswith("minimal_4L"))
+        self.assertTrue(text.startswith(fab_rules.generator.BEGIN_MARK))
+        self.assertIn("# Minimal Fab design rules for KiCad 10", text)
+        self.assertIn('(rule "MinFab via: hole min 0.2mm"', text)
+        self.assertIn("(constraint track_width (min 0.13mm))", text)
+        self.assertNotIn("JLC", text)
+        self.assertNotIn("castellated hole min", text)
+        self.assertNotIn("Silkscreen", text)
+        self.assertIn("# Not checked (Minimal Fab profile does not publish these):", text)
+        self.assertIn("silkscreen.text_height_min", text)
+        self.assertTrue(report.startswith("Minimal Fab preflight"))
+        self.assertNotIn("JLC", report)
+        self.assertTrue(balanced_rules(text))
+
+    def test_unsupported_layer_count_names_the_fab(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fab = _write(tmp, "minimal.json", REQUIRED_ONLY)
+            with self.assertRaisesRegex(ValueError, "Minimal Fab builds"):
+                render(Profile(layers=6, fab=fab))
+
+    def test_old_jlc_files_are_still_recognised(self):
+        begin, end = OLD_MARKS[0]
+        old = (f"{begin}\n(version 1)\n# jlc-profile: "
+               '{"accept":[],"finish":"ENIG","inner_oz":0.5,"layers":4,"mask_color":"green","outer_oz":1,'
+               '"thickness":1.6,"tier":"tiered","via_cap_default":false,"via_fill_default":false}\n'
+               f"{end}\n# Your own rules go below this line. They are kept when the JLC block is regenerated\n"
+               "# and, being later in the file, they override the JLC rules for the items they match.\n"
+               '(rule "mine" (constraint clearance (min 1mm)))\n')
+        generated, user = split_existing(old)
+        self.assertTrue(generated)
+        self.assertEqual(user.strip(), '(rule "mine" (constraint clearance (min 1mm)))')
+        p = read_profile_line(old)
+        self.assertEqual((p.layers, p.fab, p.house), (4, "jlcpcb", "default"))
+
+    def test_old_package_name_still_works(self):
+        import jlcpcb_rules
+        import jlcpcb_rules.generator
+        self.assertIs(jlcpcb_rules.generator, fab_rules.generator)
+        self.assertIs(jlcpcb_rules.Profile, fab_rules.Profile)
+
+    def test_cli_layers_and_fabs(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["generate", "--layers", "2", "--finish", "ENIG", "--class", "3",
+                                   "--house", "none"]), 0)
+        self.assertIn("# Design class: IPC Class 3", out.getvalue())
+        self.assertIn("# House rules : none", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["fabs"])
+        self.assertIn("jlcpcb       JLCPCB", out.getvalue())
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                main(["generate", "--layers", "2", "--fab", "nofab"])
+
+    def test_presets_match_the_generator(self):
+        presets = Path(fab_rules.__file__).with_name("presets") / "jlcpcb"
+        files = sorted(presets.glob("*.kicad_dru"))
+        self.assertEqual(len(files), 7)
+        for f in files:
+            with self.subTest(f.name):
+                text = f.read_text()
+                p = read_profile_line(text)
+                today = re.search(r"# Generated (\d{4}-\d\d-\d\d)", text).group(1)
+                self.assertEqual(text, render_file(p, today=today))
+
+
+def balanced_rules(text):
+    depth = 0
+    for ch in re.sub(r'"(?:\\.|[^"\\])*"', '""', text.split("\n(version 1)", 1)[1].split(END_MARK)[0]):
+        depth += (ch == "(") - (ch == ")")
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+class InstalledLayerTests(unittest.TestCase):
+    def test_preflight_notices_a_changed_rule_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "b.kicad_pcb"
+            board.write_text(FIXTURE.read_text())
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(["install", str(board), "--class", "3"])
+            info = read_board(board)
+            same = preflight.run(info, profile_from_board(info, design_class="3"),
+                                 rules_path=board.with_suffix(".kicad_dru"))
+            other = preflight.run(info, profile_from_board(info), rules_path=board.with_suffix(".kicad_dru"))
+        self.assertTrue(any(f.code == "rules" and "matches" in f.message for f in same))
+        self.assertTrue(any(f.code == "rules" and f.severity == "error" and "design_class: rules 3 vs chosen None"
+                            in f.message for f in other))

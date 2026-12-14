@@ -65,7 +65,7 @@ python3 -m kicad_checker inventory-check ~/projects/board/board.kicad_pro --stoc
 | --- | --- | --- |
 | `generate-part SPEC.json --output DIR [--library NAME] [--model-var VAR] [--preview]` | no | Symbol, IPC-7351B/7352/7251 footprint (chip, molded, gull-wing, SOT-223/DPAK tab, QFN/DFN, BGA, through-hole) and simplified STEP model from datasheet package dimensions, or from a transcribed manufacturer land. See [guide](docs/15-generate-part.md). |
 | `import-pinout PINFILE --output SPEC.json [--package F256] [--into SPEC]` | no | Spec pins and symbol units (per bank, config, power) from a Xilinx, Intel or Lattice pin table file; BGA grid and missing balls derived. See [guide](docs/15-generate-part.md#fpga-and-large-pin-tables-import-pinout). |
-| `run PROJECT [--checks …] [--offline] [-y]` | optional | All checks (schematic, DigiKey, JLCPCB rules + DRC, refplane, MCU pins vs CubeMX, datasheets) into `<project>_report_R<n>/` next to the `.kicad_pro`, with `summary.md` and full `run.log`. See [docs/13](docs/13-run-all.md) |
+| `run PROJECT [--checks …] [--offline] [-y]` | optional | All checks (schematic, DigiKey, fab rules + DRC, refplane, MCU pins vs CubeMX, datasheets) into `<project>_report_R<n>/` next to the `.kicad_pro`, with `summary.md` and full `run.log`. See [docs/13](docs/13-run-all.md) |
 | `extract PROJECT --output DIR` | no | Netlist, pins, fields and ERC via `kicad-cli`; identification and description audits |
 | `import-netlist NETLIST.xml --output DIR` | no | Same audits from an exported netlist (no ERC, no freshness check) |
 | `digikey-fetch CIRCUIT [--refresh] [--max-age DAYS]` | yes | Look up every unique MPN and cache it; answers older than 30 days and failed lookups are asked again |
@@ -82,10 +82,10 @@ python3 -m kicad_checker inventory-check ~/projects/board/board.kicad_pro --stoc
 | `set-fields PROJECT REF.FIELD=VALUE … [--csv FILE] [--apply]` | no | Write your own values by reference (`IC2.MPN=…`); MPN/Manufacturer mean every field of that role. See [docs/16](docs/16-set-fields-and-compare.md) |
 | `compare OLD_REPORT NEW_REPORT [--output FILE]` | no | What changed between two runs: connections joined/split, parts and fields, ERC and step counts. See [docs/16](docs/16-set-fields-and-compare.md) |
 
-**PCB manufacturability (JLCPCB):** `python3 -m jlcpcb_rules install BOARD.kicad_pro` writes
-KiCad 10 custom DRC rules generated from JLCPCB's capability table for the board's stackup;
-`python3 -m jlcpcb_rules preflight BOARD.kicad_pro` checks what DRC can't (size, thickness,
-finish, paid options). See [jlcpcb_rules/README.md](jlcpcb_rules/README.md).
+**PCB manufacturability (any fab; JLCPCB profile included):** `python3 -m fab_rules install BOARD.kicad_pro`
+writes KiCad 10 custom DRC rules for the board's stackup from a fab profile, an optional IPC design
+class and your house rules (strictest value wins); `python3 -m fab_rules preflight BOARD.kicad_pro`
+checks what DRC can't (size, thickness, finish, paid options). See [guide 8](docs/08-fab-rules.md).
 
 **PCB return paths:** `python3 -m refplane check BOARD.kicad_pro` checks that the routed nets of
 the net classes you pick run over unbroken GND (or, with a warning, PWR) copper on the adjacent
@@ -123,7 +123,8 @@ Each single command writes into its own new folder under `runs/` (git-ignored). 
 ```text
 kicad_checker/   the engine (CLI, parsers, audits, DigiKey, datasheets)
 tools/           opt-in helpers: fill_fields.py, digikey_capture.py
-jlcpcb_rules/    JLCPCB capability table -> KiCad 10 PCB design rules (.kicad_dru) + preflight
+fab_rules/       fab profile + design class + house rules -> KiCad 10 PCB design rules (.kicad_dru) + preflight
+jlcpcb_rules/    old name of fab_rules (kept so old commands work)
 refplane/        reference-plane continuity check (traces over antipads, splits, plane edges)
 tests/           unit tests (offline; real DigiKey responses as fixtures)
 examples/        synthetic demo netlists, rules and evidence

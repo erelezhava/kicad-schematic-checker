@@ -85,4 +85,4 @@ finds alternatives.
 
 All request fields, filters and cache rules: [SOURCING.md](../SOURCING.md).
 
-**Next:** [8. JLCPCB manufacturing rules for the PCB](08-jlcpcb-rules.md)
+**Next:** [8. Fab rules for the PCB](08-fab-rules.md)

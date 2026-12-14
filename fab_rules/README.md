@@ -1,10 +1,11 @@
-# JLCPCB design rules for KiCad 10
+# Fabrication design rules for KiCad 10
 
-Turns JLCPCB's rigid FR-4 capability table into KiCad 10 custom design rules (`.kicad_dru`). It works like a fab-aware constraint manager: DRC fails on anything JLC can't build, and warns about anything that needs a paid option.
+Turns a fab's capability table into KiCad 10 custom design rules (`.kicad_dru`). It works like a fab-aware constraint manager: DRC fails on anything the fab can't build, and warns about anything that needs a paid option. The engine is manufacturer-independent; JLCPCB's rigid FR-4 table is the reference profile, and the examples below use it.
 
-- **One source of truth:** [`capabilities.json`](capabilities.json) (JLC snapshot 2026-10-25). When JLC changes a number, edit it there and regenerate.
+- **Three rule layers** ([guide 8](../docs/08-fab-rules.md)): a fab profile ([`fabs/jlcpcb.json`](fabs/jlcpcb.json), JLC snapshot 2026-10-25), an optional design class ([`classes/`](classes/), IPC Class 2/3, shipped empty) and house rules ([`house/default.json`](house/default.json)). The strictest value applies; each rule name starts with the label of the layer that set it (`JLC`, `IPC C3`, `House`).
+- **Requirement IDs:** [`requirements.json`](requirements.json) lists every ID the engine knows, its kind and whether a fab profile must have it. A missing optional value is never invented: its checks are skipped and listed as "not checked".
 - **Stackup aware:** reads layer count, copper weights, thickness, finish and mask colour from the board's Physical Stackup. The limits depend on all five.
-- **Tiered severities:** `error` means below JLC's process limit. `warning` means a paid option, a JLC recommendation, or silkscreen legibility.
+- **Tiered severities:** `error` means below the fab's process limit or a class/house minimum. `warning` means a paid option, a fab recommendation, or silkscreen legibility.
 - **Board-level preflight** covers what KiCad rules cannot express: board size, thickness, layer count, finish restrictions, castellated, HDI, backdrill and gold fingers.
 - Python 3.10+ and the standard library only. Never edits the board; `install` writes only `<project>.kicad_dru`.
 
@@ -15,10 +16,10 @@ Turns JLCPCB's rigid FR-4 capability table into KiCad 10 custom design rules (`.
 #    (copper thickness per layer, board thickness, copper finish, mask colour).
 
 # 2. Install the rules next to the board (reads the stackup)
-python3 -m jlcpcb_rules install ~/projects/board/board.kicad_pro
+python3 -m fab_rules install ~/projects/board/board.kicad_pro
 
 # 3. Board-level checks DRC can't do
-python3 -m jlcpcb_rules preflight ~/projects/board/board.kicad_pro
+python3 -m fab_rules preflight ~/projects/board/board.kicad_pro
 
 # 4. In KiCad: reopen Board Setup (rules reload), run DRC.
 #    Or headless:
@@ -28,13 +29,13 @@ kicad-cli pcb drc --severity-all --format json -o drc.json ~/projects/board/boar
 Other commands:
 
 ```sh
-python3 -m jlcpcb_rules generate --layers 4 --finish ENIG            # print rules for a profile
-python3 -m jlcpcb_rules generate --board board.kicad_pcb -o x.kicad_dru
-python3 -m jlcpcb_rules install board.kicad_pro --tier standard      # paid options become errors
-python3 -m jlcpcb_rules install board.kicad_pro --accept small_via,via_in_pad
-python3 -m jlcpcb_rules install board.kicad_pro --dry-run
-python3 -m jlcpcb_rules preflight board.kicad_pro --json
-python3 -m jlcpcb_rules presets                                      # rebuild presets/
+python3 -m fab_rules generate --layers 4 --finish ENIG            # print rules for a profile
+python3 -m fab_rules generate --board board.kicad_pcb -o x.kicad_dru
+python3 -m fab_rules install board.kicad_pro --tier standard      # paid options become errors
+python3 -m fab_rules install board.kicad_pro --accept small_via,via_in_pad
+python3 -m fab_rules install board.kicad_pro --dry-run
+python3 -m fab_rules preflight board.kicad_pro --json
+python3 -m fab_rules presets --fab jlcpcb                         # rebuild presets/jlcpcb/
 ```
 
 You can override any detected value with `--layers --outer-oz --inner-oz --thickness --finish {HASL,HASL_LF,ENIG,OSP} --mask {green,...}`.
@@ -75,7 +76,7 @@ Once you have decided to pay for an option, silence just that one with `--accept
 
 ## Preflight extras
 
-- **Drill step:** checks every via and PTH pad hole. A hole is rounded **up** to the next 0.05 mm tool, and the ring is checked against the JLC minimum at the drilled size. The step and rounding come from fab practice: the JLC page doesn't state them. Change `drill_step` in `capabilities.json` if JLC confirms different values.
+- **Drill step:** checks every via and PTH pad hole. A hole is rounded **up** to the next 0.05 mm tool, and the ring is checked against the JLC minimum at the drilled size. The step and rounding are a house rule (`drill_step` in `house/default.json`), not a JLC-published limit; with `--house none` this check is off.
 - **BGA compatibility:** BGA footprints are found by the pad Fabrication Property "BGA pad" or a `BGA` library name. For each one, preflight measures the pitch and pad size, then works out with this stackup's JLC limits:
   - whether the pad gap meets SMD spacing and the mask dam
   - whether the pad needs ENIG
@@ -83,7 +84,7 @@ Once you have decided to pay for an option, silence just that one with `--accept
   - the cheapest fanout that fits: dog-bone with free vias, dog-bone with paid small vias, via-in-pad (filled + capped), or HDI microvias
   
   Each result is printed next to JLC's pitch guide (0.8 / 0.65 / 0.5 / 0.4 mm).
-- **Via beside an SMD pad** (`jlcpcb_rules/viapad.py`). Copper gap is via ring edge to pad edge; tenting is read per via (else Board Setup), mask expansion per pad (else Board Setup). A via whose centre is inside the pad is left to the via-in-pad DRC rule.
+- **Via beside an SMD pad** (`fab_rules/viapad.py`). Copper gap is via ring edge to pad edge; tenting is read per via (else Board Setup), mask expansion per pad (else Board Setup). A via whose centre is inside the pad is left to the via-in-pad DRC rule.
 
   | Code | Case | Warns when |
   | --- | --- | --- |

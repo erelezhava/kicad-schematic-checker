@@ -1,11 +1,11 @@
 """Via next to an SMD pad: solder wicking and bridging checks (preflight).
 
-KiCad DRC already enforces the JLC fab limits for different nets (via hole to copper,
+KiCad DRC already enforces the fab limits for different nets (via hole to copper,
 copper to copper). These checks cover assembly, which needs each via's tenting and the real
 mask openings, so they run in Python on the board file:
 
   same net, tented via      copper gap via ring -> pad edge >= assembly.via_to_smd_pad_same_net_tented
-  same net, untented via    mask strip between the two openings >= JLC mask dam
+  same net, untented via    mask strip between the two openings >= fab mask dam
                             (gap >= dam + via mask expansion + pad mask expansion)
   different net, untented   copper gap >= clearance.smd_pad_to_pad_diff_net (the via is an exposed pad)
 
@@ -60,7 +60,8 @@ def _via_on(via: dict, layer: str) -> bool:
 
 def check(info: BoardInfo, caps: dict, dam: float) -> dict[str, list[dict]]:
     """Return {"same_tented": [...], "same_untented": [...], "diff_untented": [...]}, worst first."""
-    same_min = caps["assembly"]["via_to_smd_pad_same_net_tented"]
+    # House rule; without it the same-net tented check is skipped (None).
+    same_min = (caps.get("assembly") or {}).get("via_to_smd_pad_same_net_tented")
     diff_min = caps["clearance"]["smd_pad_to_pad_diff_net"]
     out: dict[str, list[dict]] = {"same_tented": [], "same_untented": [], "diff_untented": []}
     pads = [p for p in info.pads if p.get("type") == "smd" and p.get("size") and p.get("xy")]
@@ -90,7 +91,7 @@ def check(info: BoardInfo, caps: dict, dam: float) -> dict[str, list[dict]]:
                         "at": [round(vx, 3), round(vy, 3)], "layer": layer, "gap_mm": round(gap, 3),
                         "tented": tented}
                 if same and tented:
-                    if gap < same_min - 1e-9:
+                    if same_min is not None and gap < same_min - 1e-9:
                         out["same_tented"].append({**item, "min_mm": same_min})
                 elif same and pad_open:
                     web = gap - info.mask_expansion - pad_exp

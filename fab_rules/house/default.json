@@ -1,0 +1,16 @@
+{
+  "layer": {
+    "id": "default",
+    "name": "House rules",
+    "short": "House",
+    "about": "Your company's own practice, stricter than or in addition to what the fab publishes. These two values are the practice the project started with (drill tools in 0.05 mm steps, sizes rounded up; tented via ring at least 0.1 mm from a same-net SMD pad). Copy this file, change it, and pass it with --house PATH, or use --house none."
+  },
+  "drill_step": {
+    "step": 0.05,
+    "rounding": "up",
+    "via_grid_check_max": 0.6
+  },
+  "assembly": {
+    "via_to_smd_pad_same_net_tented": 0.1
+  }
+}

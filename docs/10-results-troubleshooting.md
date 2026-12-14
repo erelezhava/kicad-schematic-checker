@@ -13,7 +13,7 @@
 | parts-list rows | available · stock issues · not active · not found · manufacturer differs · ambiguous · no MPN · not checked · **quantity unreadable** · not fitted · not a part (PCB) · ✔ vendor alternate | [guide 12](12-parts-list.md#read-the-result). *Quantity unreadable*: the quantity cell can't be read, so availability isn't judged |
 | parts-list `--against` | same part · vendor alternate · **same MPN, manufacturer not confirmed** · **same MPN, other manufacturer** · substituted (match / possible / rejected) · value differs · **positions missing** · not in your schematic | [guide 12](12-parts-list.md#after-copying-check-your-schematic-against-the-reference-bom). One result per position; the worst decides the row |
 | parts-search | `target_met` · `shortfall` | ≥ 3 distinct parts from ≥ 2 manufacturers, or not |
-| jlcpcb_rules | error · warning · info | Beyond JLC limit · paid option or recommendation · FYI |
+| fab_rules | error · warning · info | Beyond the fab's limit or a class/house minimum · paid option or recommendation · FYI |
 | refplane | error · warning · info | [guide 11](11-reference-plane.md#reading-the-result) |
 
 Missing data never becomes a pass or a fail.
@@ -68,7 +68,7 @@ design that wasn't copied exactly.
 | refplane asks nothing on a re-run | Answers are saved in `<board>.refplane.json`; pass `--ask` to change them |
 | refplane checks too many / too few nets | `--classes`, `--nets`, `--include-power`; mounting-hole nets (`Net-(H*-Pad1)`) are checked but give no findings |
 | Datasheet `needs_review`: two local files match | Remove or rename the stale PDF in `docs/` |
-| DRC ignores the JLC rules | Reopen Board Setup after `install`; check `board.kicad_dru` sits next to the `.kicad_pro` |
+| DRC ignores the fab rules | Reopen Board Setup after `install`; check `board.kicad_dru` sits next to the `.kicad_pro` |
 | `preflight` says rules are stale | Stackup changed: run `install` again |
 | Tests fail on your machine | Report it. Tests are offline and must never need keys or network |
 

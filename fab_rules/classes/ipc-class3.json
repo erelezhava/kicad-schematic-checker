@@ -1,0 +1,9 @@
+{
+  "layer": {
+    "id": "ipc-class3",
+    "name": "IPC Class 3",
+    "short": "IPC C3",
+    "about": "Manufacturer-independent requirements for IPC-6012 / IPC-2221 Class 3 boards. Intentionally empty: enter each value from your copy of the standard, with the clause in the 'clauses' map, using the requirement IDs in requirements.json (for example annular_ring_pth.multilayer_1oz_min). A value applies only when it is stricter than the fab's."
+  },
+  "clauses": {}
+}

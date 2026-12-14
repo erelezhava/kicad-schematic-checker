@@ -53,9 +53,9 @@ For the whole BOM, swap `--alternatives-for …` for `--alternatives-even-if-ava
 > new runs/ folder, and once I've copied the circuit, again with `--against <project>`. List every
 > row that is not *same part* / *vendor alternate*, per position, and what I must verify.
 
-**PCB manufacturability** ([guide 8](08-jlcpcb-rules.md))
+**PCB manufacturability** ([guide 8](08-fab-rules.md))
 
-> Read docs/08-jlcpcb-rules.md. Run `python3 -m jlcpcb_rules install` and `preflight` on
+> Read docs/08-fab-rules.md. Run `python3 -m fab_rules install` and `preflight` on
 > `<project>`, then `kicad-cli pcb drc --severity-all --format json`. Group DRC errors and
 > warnings by rule, say which are paid options, and estimate which are worth fixing.
 

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kicad-schematic-checker"
 dynamic = ["version"]
-description = "Checks for KiCad designs: part data, DigiKey cross-check, JLCPCB rules, reference planes, MCU pins"
+description = "Checks for KiCad designs: part data, DigiKey cross-check, fab rules (JLCPCB profile included), reference planes, MCU pins"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []          # standard library only; KiCad's kicad-cli is found at run time
@@ -14,10 +14,11 @@ dependencies = []          # standard library only; KiCad's kicad-cli is found a
 [project.scripts]
 kicad-check = "kicad_checker.cli:main"
 refplane = "refplane.cli:main"
-jlcpcb-rules = "jlcpcb_rules.cli:main"
+fab-rules = "fab_rules.cli:main"
+jlcpcb-rules = "fab_rules.cli:main"  # old name
 
 [tool.setuptools]
-packages = ["kicad_checker", "kicad_checker.sourcing", "refplane", "jlcpcb_rules"]
+packages = ["kicad_checker", "kicad_checker.sourcing", "refplane", "fab_rules", "jlcpcb_rules"]
 
 [tool.setuptools.dynamic]
 version = { attr = "kicad_checker.__version__" }
@@ -25,7 +26,7 @@ version = { attr = "kicad_checker.__version__" }
 [tool.setuptools.package-data]
 kicad_checker = ["*.json"]
 refplane = ["*.json"]
-jlcpcb_rules = ["*.json", "presets/*.kicad_dru"]
+fab_rules = ["*.json", "fabs/*.json", "classes/*.json", "house/*.json", "presets/*/*.kicad_dru"]
 
 [tool.ruff]
 target-version = "py310"

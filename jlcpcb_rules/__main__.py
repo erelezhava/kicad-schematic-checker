@@ -1,5 +1,5 @@
 import sys
 
-from .cli import main
+from fab_rules.cli import main
 
 sys.exit(main())

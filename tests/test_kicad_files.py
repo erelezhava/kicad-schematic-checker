@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jlcpcb_rules import board as jboard
-from jlcpcb_rules import viapad
-from jlcpcb_rules.profile import load_capabilities
+from fab_rules import board as jboard
+from fab_rules import viapad
+from fab_rules.profile import load_capabilities
 from kicad_checker import schematic
 from refplane import sexpr
 

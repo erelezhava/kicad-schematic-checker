@@ -1,4 +1,5 @@
-"""Manufacturing profile: the board facts that decide which JLCPCB limits apply."""
+"""Manufacturing profile: the board facts that decide which fab limits apply, and which rule
+layers (fab profile, design class, house rules) are used."""
 
 from __future__ import annotations
 
@@ -6,7 +7,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-CAPABILITIES_PATH = Path(__file__).with_name("capabilities.json")
+from . import layers as _layers
+
 
 TIERS = ("tiered", "standard", "advanced")
 FINISHES = ("HASL", "HASL_LF", "ENIG", "OSP")
@@ -15,9 +17,9 @@ MASK_COLORS = ("green", "purple", "red", "yellow", "blue", "white", "black")
 ACCEPT_KEYS = ("small_via", "hdi", "via_in_pad", "backdrill")
 
 
-def load_capabilities(path: str | Path | None = None) -> dict:
-    with open(path or CAPABILITIES_PATH, encoding="utf-8") as fh:
-        return json.load(fh)
+def load_capabilities(path: str | Path | None = None, design_class=None, house=_layers.DEFAULT_HOUSE) -> dict:
+    """Merged rule layers. `path` is a fab id (jlcpcb) or a fab profile .json; default JLCPCB."""
+    return _layers.load_rules(path or _layers.DEFAULT_FAB, design_class, house)
 
 
 @dataclass
@@ -32,7 +34,14 @@ class Profile:
     accept: list[str] = field(default_factory=list)
     via_fill_default: bool = False     # board setup: vias filled by default
     via_cap_default: bool = False      # board setup: vias capped by default
+    fab: str = _layers.DEFAULT_FAB      # fab profile id or path
+    design_class: str | None = None    # None, "2", "3" or a class file
+    house: str | None = _layers.DEFAULT_HOUSE  # house rules id, path or None
     notes: list[str] = field(default_factory=list)  # how values were detected
+
+    def rules(self) -> dict:
+        """The merged rule layers this profile asks for."""
+        return _layers.load_rules(self.fab, self.design_class, self.house)
 
     def validate(self) -> list[str]:
         problems = []
@@ -55,9 +64,9 @@ class Profile:
 
     @property
     def micro_drill_ok(self) -> bool:
-        """0.10 mm drills: board <= 1.0 mm and ENIG/OSP finish."""
-        return (self.layers >= 2 and self.thickness <= 1.0 + 1e-9
-                and self.finish in ("ENIG", "OSP"))
+        """Micro drills allowed by the fab for this board (thickness and finish conditions)."""
+        from .generator import _Builder
+        return _Builder(self, self.rules()).micro_ok()
 
     def key(self) -> str:
         """Short name used for preset files."""
@@ -65,7 +74,9 @@ class Profile:
         if self.multilayer:
             cu += f"-{_fmt_oz(self.inner_oz)}oz"
         finish = self.finish or "anyfinish"
-        return f"jlc_{self.layers}L_{cu}_{self.thickness:g}mm_{finish}_{self.mask_color}"
+        fab = _layers.load_layer("fab", self.fab)["fab"]
+        prefix = fab.get("preset_prefix") or fab["id"]
+        return f"{prefix}_{self.layers}L_{cu}_{self.thickness:g}mm_{finish}_{self.mask_color}"
 
     def to_json(self) -> str:
         data = asdict(self)
@@ -105,8 +116,8 @@ def profile_from_board(info, **overrides) -> Profile:
         p.finish = info.finish
         notes.append(f"finish={p.finish} from stackup ('{info.finish_raw}')")
     else:
-        notes.append(f"finish not set or not offered by JLC ('{info.finish_raw}'): "
-                     "treated as unknown (no 0.1 mm drills, BGA pads >= 0.25 mm)")
+        notes.append(f"finish not set or not one of {', '.join(FINISHES)} ('{info.finish_raw}'): "
+                     "treated as unknown (no micro drills, no small BGA pads)")
     if info.mask_color:
         p.mask_color = info.mask_color
         notes.append(f"mask color={p.mask_color} from stackup")
