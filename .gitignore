@@ -17,3 +17,6 @@ credentials.env
 
 # AI session scratch output (drafts, notes); useful parts live in the real docs.
 Claude outputs/
+
+# M1 fixture boards and their reports (tools/m1_fixtures.py)
+fixtures-out/

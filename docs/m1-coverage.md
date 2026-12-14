@@ -9,8 +9,8 @@ written so another fab profile can reuse it with its own values.
 `jlcpcb`, no design class, default house rules, tier `tiered`, no accepted paid options.
 
 **Status on 2026-12-14:** steps 1 (inventory) and 2 (map each requirement to a check) are done.
-Step 3 (fixtures run through `python3 -m kicad_checker run BOARD --checks fab --offline -y` with
-KiCad 10) has not started, so no DRC row is verified yet.
+Step 3 has started: six fixture boards cover 8 requirement IDs and all pass in KiCad 10.0.9
+(results below). The other DRC rows are still unverified.
 
 ## Step 1 · Source check against the JLCPCB capability page (2026-12-14)
 
@@ -64,7 +64,8 @@ Columns: **JLC value** as in the profile after today's check (copper tables per 
 **Check** = what reports a violation · **Evidence today** = existing offline test ·
 **Status**.
 
-Status meanings: *Unverified in KiCad* = the rule is generated and unit-tested as text, but no
+Status meanings: *Verified in KiCad 10.0.9* = a fixture board run through the normal review path
+reports the violation and does not report the control at the limit · *Unverified in KiCad* = the rule is generated and unit-tested as text, but no
 board has shown KiCad 10 reporting it · *Verified (unit test)* = the check is Python-only and a test
 exercises the violation and the control · *Gap* = nothing reports a violation · *Engine reads the
 wrong ID / ignores the value* = works today only because two values happen to be equal or fixed ·
@@ -72,10 +73,10 @@ wrong ID / ignores the value* = works today only because two values happen to be
 
 | Requirement ID | JLC value | Page | Ref build | Check | Evidence today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `trace_space.multilayer_inner` | 0.5 oz: 0.09; 1 oz: 0.09; 2 oz: 0.15 | same | yes | DRC error: `track: inner min width`, `clearance: inner copper min` | `test_trace_space_by_stackup` | Unverified in KiCad |
-| `trace_space.multilayer_outer` | 1 oz: 0.09; 2 oz: 0.15 | same | yes | DRC error: `track: outer min width`, `clearance: outer copper min` (physical_clearance, different nets) | `test_trace_space_by_stackup` | Unverified in KiCad |
+| `trace_space.multilayer_inner` | 0.5 oz: 0.09; 1 oz: 0.09; 2 oz: 0.15 | same | yes | DRC error: `track: inner min width`, `clearance: inner copper min` | `test_trace_space_by_stackup`, `fixture m1_inner_copper`, `m1_track_width` | Verified in KiCad 10.0.9 |
+| `trace_space.multilayer_outer` | 1 oz: 0.09; 2 oz: 0.15 | same | yes | DRC error: `track: outer min width`, `clearance: outer copper min` (physical_clearance, different nets) | `test_trace_space_by_stackup`, `fixture m1_outer_copper`, `m1_track_width` | Verified in KiCad 10.0.9 |
 | `trace_space.two_layer_outer` | 1 oz: 0.1; 2 oz: 0.16; 2.5 oz: 0.2; 3.5 oz: 0.25; 4.5 oz: 0.3 | same | n/a ref | DRC error (1-2 layer boards) | `test_trace_space_by_stackup` | Unverified in KiCad |
-| `clearance.copper_to_routed_edge` | 0.2 | same | yes | DRC error: `edge: copper to routed edge` (edge_clearance); castellated and edge-connector pads exempt |  | Unverified in KiCad |
+| `clearance.copper_to_routed_edge` | 0.2 | same | yes | DRC error: `edge: copper to routed edge` (edge_clearance); castellated and edge-connector pads exempt | `fixture m1_edge` | Verified in KiCad 10.0.9 |
 | `clearance.copper_to_vcut` | 0.4 | same | if V-cut | Manual: comment in the rule file only. KiCad cannot tell a V-cut edge from a routed one |  | Gap: not checked |
 | `clearance.inner_pth_hole_to_copper` | 0.3 | same | yes | DRC error: `clearance: inner PTH hole to copper` |  | Unverified in KiCad |
 | `clearance.inner_via_hole_to_copper` | 0.2 | same | yes | DRC error: `clearance: inner via hole to copper` |  | Unverified in KiCad |
@@ -84,7 +85,7 @@ wrong ID / ignores the value* = works today only because two values happen to be
 | `clearance.pth_to_track_recommended` | 0.35 | same | yes | None: value is loaded but no rule uses it |  | Gap: no advisory rule |
 | `clearance.same_net_track_spacing` | 0.25 | same | yes | None |  | Gap: not checked |
 | `clearance.smd_pad_to_pad_diff_net` | 0.15 | same | yes | DRC error: `clearance: SMD pad to SMD pad`; Preflight `via_bridge`, `bga` pad gap | `test_other_net_untented_bridge` | Unverified in KiCad |
-| `clearance.via_hole_to_track` | 0.2 | same | yes | DRC error: `clearance: via hole to copper` (hole_clearance); Preflight `bga` via fit |  | Unverified in KiCad |
+| `clearance.via_hole_to_track` | 0.2 | same | yes | DRC error: `clearance: via hole to copper` (hole_clearance); Preflight `bga` via fit | `fixture m1_hole_spacing` | Verified in KiCad 10.0.9 |
 | `drill.max_drilled` | 6.3 | same | yes | DRC warning: `note: hole above 6.3mm is CNC-routed` |  | Unverified in KiCad |
 | `drill.micro_finishes` | ENIG, OSP | not on page | n/a ref | Condition for micro drills. The page states only the 1 mm board limit; ENIG/OSP came from the earlier snapshot | `test_micro_drill_needs_thin_enig_or_osp` | Source to confirm |
 | `drill.micro_max_board_thickness` | 1 | same | n/a ref | Condition for micro drills (rule selection) | `test_micro_drill_needs_thin_enig_or_osp` | Verified (unit test) |
@@ -100,14 +101,14 @@ wrong ID / ignores the value* = works today only because two values happen to be
 | `drill.press_fit_max` | 2 | same | if press-fit | As press_fit_min |  | Unverified in KiCad |
 | `drill.press_fit_min` | 0.55 | same | if press-fit | DRC error: `drill: press-fit hole`, plus `press-fit: needs a multilayer ENIG board` |  | Unverified in KiCad |
 | `drill.slot_length_to_width` | 2 | same | yes | DRC error: `drill: slot length at least 2x its width` |  | Unverified in KiCad |
-| `drill.via_hole_to_hole` | 0.2 | same | yes | DRC error: `drill: hole to hole min` (hole_to_hole) |  | Unverified in KiCad |
-| `via.diameter_min` | 0.25 | same | yes | DRC error: `via: diameter min` (via_diameter) |  | Unverified in KiCad |
-| `via.diameter_over_hole_min` | 0.1 | same | yes | DRC error: `via: annular ring min` (annular_width = half); house drill-step ring check |  | Unverified in KiCad |
+| `drill.via_hole_to_hole` | 0.2 | same | yes | DRC error: `drill: hole to hole min` (hole_to_hole) | `fixture m1_hole_spacing` | Verified in KiCad 10.0.9 |
+| `via.diameter_min` | 0.25 | same | yes | DRC error: `via: diameter min` (via_diameter) | `fixture m1_via_size` | Verified in KiCad 10.0.9 |
+| `via.diameter_over_hole_min` | 0.1 | same | yes | DRC error: `via: annular ring min` (annular_width = half); house drill-step ring check | `fixture m1_via_size` | Verified in KiCad 10.0.9 |
 | `via.diameter_over_hole_preferred` | 0.15 | same | yes | DRC warning: `recommended: via diameter >= hole + 0.15mm` |  | Unverified in KiCad |
 | `via.free_hole_min` | 0.2 | same | yes | DRC warning (tiered): `paid: via hole under 0.2mm`, `paid: plated hole under 0.2mm`; Preflight `paid` | `test_tiers`, `test_accept_silences_one_paid_option` | Unverified in KiCad |
 | `via.free_small_hole_below` | 0.3 | not on page | yes | DRC warning: `paid: via hole under 0.3mm needs diameter >= 0.45mm`. The capability page shows only 'preferred min via hole 0.2 mm'; the source of the 0.3/0.45 price step is not recorded |  | Source to confirm |
 | `via.free_small_hole_diameter_min` | 0.45 | not on page | yes | As free_small_hole_below |  | Source to confirm |
-| `via.hole_min` | 0.15 | same | yes | DRC error: `via: hole min`; Preflight `vias` |  | Unverified in KiCad |
+| `via.hole_min` | 0.15 | same | yes | DRC error: `via: hole min`; Preflight `vias` | `fixture m1_via_size` | Verified in KiCad 10.0.9 |
 | `via.micro_diameter_min` | 0.2 | same | n/a ref | As micro_hole_min |  | Unverified in KiCad |
 | `via.micro_hole_min` | 0.1 | same | n/a ref | DRC error when the board allows micro drills | `test_micro_drill_needs_thin_enig_or_osp` | Unverified in KiCad |
 | `via.plugged_hole_max` | 0.5 | same | if plugged | DRC error: `mask plug: plugged via hole max` |  | Unverified in KiCad |
@@ -179,8 +180,9 @@ wrong ID / ignores the value* = works today only because two values happen to be
 
 | Status | Rows |
 | --- | --- |
+| Verified in KiCad 10.0.9 (fixture board, review path) | 8 |
 | Verified (unit test, Python-only check) | 9 |
-| Unverified in KiCad (rule generated, needs a fixture run) | 75 |
+| Unverified in KiCad (rule generated, needs a fixture run) | 67 |
 | Gap: in the profile but nothing checks it | 4 (`clearance.pth_to_track_recommended`, `clearance.copper_to_vcut`, `clearance.same_net_track_spacing`, `finish_restrictions.plated_edge_requires`) |
 | Engine reads the wrong ID or ignores the value | 4 (`drill.min_multilayer`, `drill.min_micro`, `copper_oz.inner_default`, `drill_step.rounding`) |
 | Source to confirm | 8 |
@@ -198,17 +200,36 @@ wrong ID / ignores the value* = works today only because two values happen to be
    wrong web.
 4. NPTH pad annular ring 0.45 mm and castellated hole 1 mm from the edge: not checked.
 
-## Step 3 · Next: fixtures
+## Step 3 · Fixtures in KiCad 10
 
-One small KiCad 10 board per requirement group, each with a violating item just below the limit and
-a control at the limit, with the limit read from the active profile. Run with KiCad 10 on the
-engineer's machine:
+`tools/m1_fixtures.py` builds one small 4-layer board per requirement group with KiCad's own Python
+module (pcbnew). Each has a different-net item 0.01 mm below the limit and a control exactly at the
+limit; the limit is read from the active rule layers, so the fixtures work for any fab profile. The
+fixture project sets netclass clearance and Board Setup minimums to zero and ignores dangling
+tracks, so only the generated fab rules can report anything. `expect.json` names the rule that must
+report the violating nets and must not report the control.
 
 ```sh
-python3 -m kicad_checker run fixtures/<group>/<group>.kicad_pro --checks fab --offline -y
+/usr/bin/python3 tools/m1_fixtures.py fixtures-out            # needs KiCad 10 (pcbnew)
+python3 -m kicad_checker run fixtures-out/m1_edge/m1_edge.kicad_pro --checks fab --offline -y   # each fixture
+python3 tools/m1_fixtures.py --compare fixtures-out            # PASS/FAIL per fixture
 ```
 
-Record checker revision, KiCad version, fab profile and snapshot, expected and observed result and
-the report folder in the table above. First fixture: two different-net outer tracks far from pads and
-edges, gap 0.08 mm (below `trace_space.multilayer_outer[1]` = 0.09 mm) and 0.09 mm (at the limit);
-the report must name `JLC clearance: outer copper min 0.09mm` for the first pair only.
+### Results, 2026-12-14 (KiCad 10.0.9, checker eea8bb1 + fixture tool, fab profile jlcpcb, reference build)
+
+| Fixture | Requirement IDs | Limit (JLC) | Below limit | At limit | Result | Also reported |
+| --- | --- | --- | --- | --- | --- | --- |
+| `m1_outer_copper` | `trace_space.multilayer_outer[1]` | 0.09 mm | 0.08 mm gap reported by `JLC clearance: outer copper min 0.09mm` | not reported | PASS | — |
+| `m1_inner_copper` | `trace_space.multilayer_inner[0.5]` | 0.09 mm | 0.08 mm gap on In1.Cu reported by `JLC clearance: inner copper min` | not reported | PASS | — |
+| `m1_track_width` | `trace_space.multilayer_outer[1]`, `[inner 0.5]` | 0.09 mm | 0.08 mm tracks reported by `JLC track: outer/inner min width` | not reported | PASS | — |
+| `m1_via_size` | `via.hole_min`, `via.diameter_min`, `via.diameter_over_hole_min` | 0.15 / 0.25 / 0.1 mm | 0.14 mm hole, 0.24 mm diameter, 0.08 mm diameter-minus-hole reported | not reported | PASS | `JLC paid` via-size warnings, `House drill` step warning and ring error for off-step holes, `JLC recommended` via diameter: all expected for such small vias |
+| `m1_hole_spacing` | `drill.via_hole_to_hole`, `clearance.via_hole_to_track` | 0.2 / 0.2 mm | 0.19 mm reported by `JLC drill: hole to hole min` and `JLC clearance: via hole to copper` | not reported | PASS | — |
+| `m1_edge` | `clearance.copper_to_routed_edge` | 0.2 mm | 0.19 mm reported by `JLC edge: copper to routed edge` | not reported | PASS | — |
+
+Notes:
+- With JLC's numbers, `via.diameter_min` (0.25) equals `via.hole_min` (0.15) plus the minimum
+  diameter-minus-hole (0.1), so a via below the diameter minimum always breaks one of the other two
+  as well; the fixture records the diameter rule firing, not that it is the only one.
+- Not yet covered by fixtures: PTH and NPTH holes and slots, annular ring of plated pads, SMD and BGA
+  pads, solder mask, silkscreen, via-in-pad, plugged and backdrilled vias, HDI, castellated and
+  press-fit pads. Those need footprints with pads and the KiCad 10 fabrication properties; next.
